@@ -41,7 +41,9 @@ final class OpiumwareBridge {
             Task { @MainActor in
                 switch connState {
                 case .ready:
-                    let payload = Data(source.utf8)
+                    let prefixed = "OpiumwareScript " + source
+                    let rawData = Data(prefixed.utf8)
+                    let payload = ((try? (rawData as NSData).compressed(using: .zlib)) as Data?) ?? rawData
                     connection.send(content: payload, completion: .contentProcessed { sendErr in
                         Task { @MainActor in
                             if let sendErr {
@@ -240,9 +242,12 @@ final class OpiumwareBridge {
     }
 
     private func readInspectionSnapshot(state: AppState) {
-        let url = FileManager.default.homeDirectoryForCurrentUser
-            .appendingPathComponent("Opiumware/workspace/.inspection_snapshot.json")
-        guard let data = try? Data(contentsOf: url),
+        let home = FileManager.default.homeDirectoryForCurrentUser
+        let candidates = [
+            home.appendingPathComponent("Opiumware/workspace/.inspection_snapshot.json"),
+            home.appendingPathComponent("Opiumware/.inspection_snapshot.json")
+        ]
+        guard let data = candidates.compactMap({ try? Data(contentsOf: $0) }).first,
               let json = try? JSONSerialization.jsonObject(with: data) as? [String: Any] else { return }
         if let nodesObj = json["nodes"],
            let nodesData = try? JSONSerialization.data(withJSONObject: nodesObj),
