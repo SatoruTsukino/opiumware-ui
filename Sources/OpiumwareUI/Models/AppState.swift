@@ -1,0 +1,336 @@
+import Foundation
+import SwiftUI
+
+enum SidebarModule: String, CaseIterable, Identifiable, Codable {
+    case explorer, search, ai, library, inspection, music, settings
+    var id: String { rawValue }
+
+    var title: String {
+        switch self {
+        case .explorer: return "Explorer"
+        case .search: return "Search"
+        case .ai: return "AI Assistant"
+        case .library: return "Script Library"
+        case .inspection: return "Inspection"
+        case .music: return "Music Player"
+        case .settings: return "Settings"
+        }
+    }
+
+    var symbolName: String {
+        switch self {
+        case .explorer: return "folder"
+        case .search: return "magnifyingglass"
+        case .ai: return "sparkles"
+        case .library: return "books.vertical"
+        case .inspection: return "viewfinder"
+        case .music: return "music.note"
+        case .settings: return "gearshape"
+        }
+    }
+}
+
+enum SidebarSide: String, CaseIterable, Codable {
+    case left = "Left"
+    case right = "Right"
+}
+
+enum SidebarButtonsPosition: String, CaseIterable, Codable {
+    case top = "Top"
+    case bottom = "Bottom"
+}
+
+enum ConsoleTab: String, CaseIterable, Identifiable {
+    case console = "Console"
+    case rconsole = "RConsole"
+    case problems = "Problems"
+    case terminal = "Terminal"
+    var id: String { rawValue }
+}
+
+enum ThemePreset: String, CaseIterable, Identifiable {
+    case orchid = "Orchid"
+    case cyber = "Cyber"
+    case crimson = "Crimson"
+    case emerald = "Emerald"
+    case amber = "Amber"
+
+    var id: String { rawValue }
+    var hex: String {
+        switch self {
+        case .orchid: return "#AF65AC"
+        case .cyber: return "#06B6D4"
+        case .crimson: return "#F43F5E"
+        case .emerald: return "#10B981"
+        case .amber: return "#F59E0B"
+        }
+    }
+}
+
+struct EditorTab: Identifiable, Equatable {
+    let id: UUID
+    var name: String
+    var path: String
+    var content: String
+
+    init(id: UUID = UUID(), name: String, path: String, content: String) {
+        self.id = id
+        self.name = name
+        self.path = path
+        self.content = content
+    }
+}
+
+struct QuickScriptItem: Identifiable, Codable, Equatable {
+    var id: String { name }
+    var name: String
+    var path: String
+    var source: String
+}
+
+struct ConsoleEntry: Identifiable {
+    enum Level: String, CaseIterable {
+        case log = "Logs"
+        case error = "Errors"
+        case warning = "Warnings"
+        case info = "Info"
+    }
+    let id = UUID()
+    let timestamp: String
+    let level: Level
+    let message: String
+}
+
+@MainActor
+@Observable
+final class AppState {
+    // Layout & Sidebar
+    var threeColumnSplit: Bool = true { didSet { save("threeColumnSplit", threeColumnSplit) } }
+    var sidebarSide: SidebarSide = .left { didSet { save("sidebarSide", sidebarSide.rawValue) } }
+    var sidebarButtonsPosition: SidebarButtonsPosition = .top { didSet { save("sidebarButtonsPosition", sidebarButtonsPosition.rawValue) } }
+    var sidebarCollapsed: Bool = false { didSet { save("sidebarCollapsed", sidebarCollapsed) } }
+    var activeModule: SidebarModule = .explorer
+    var hiddenModules: Set<SidebarModule> = [] {
+        didSet { save("hiddenModules", hiddenModules.map(\.rawValue)) }
+    }
+
+    // Theme & Appearance
+    var colorStyle: String = "Solid"
+    var accentHex: String = "#AF65AC" { didSet { save("accentHex", accentHex) } }
+    var colorSchemePref: String = "System"
+    var appearanceStyle: String = "Liquid Glass"
+    var glassTransparency: Double = 0.51 { didSet { save("glassTransparency", glassTransparency) } }
+
+    // Editor Settings
+    var editorEngine: String = "Automatic"
+    var editorFontSize: Int = 14
+    var editorFontFamily: String = "SF Mono"
+    var showMinimap: Bool = false
+    var smoothScrolling: Bool = true
+    var luauLSP: Bool = true
+    var luauIntellisense: Bool = true
+    var reduceMotion: Bool = true
+
+    // Execution Settings
+    var streamproof: Bool = true
+    var enableRaknet: Bool = false
+    var redirectErrors: Bool = true
+    var fpsCapEnabled: Bool = false
+    var fpsCapTarget: Int = 60
+    var uncapFPS: Bool = true
+    var executorPort: Int = 8390
+
+    // AI Assistant & MCP Settings
+    var aiProvider: String = "Google"
+    var aiModel: String = "gemini-3.8-flash"
+    var aiReasoning: String = "Auto"
+    var aiEndpoint: String = "https://generativelanguage.googleapis.com"
+    var aiApiKey: String = ""
+    var mcpServerEnabled: Bool = true
+    var includeOpenFile: Bool = true
+    var includeWorkspace: Bool = true
+    var inspectionTools: Bool = true
+    var robloxLogs: Bool = true
+    var workspaceTools: Bool = true
+    var skipExecutionPrompts: Bool = true
+    var webSearchEnabled: Bool = true
+    var globalChatEnabled: Bool = false
+
+    // Music
+    var spotifyClientID: String = "b1dd327c64cb4f5895778899e35"
+
+    // Live UI State
+    var commandPaletteOpen: Bool = false
+    var commandQuery: String = ""
+    var attachedClientName: String = "RobloxPlayer"
+    var isAttached: Bool = true
+    var tabs: [EditorTab] = []
+    var activeTabID: UUID?
+    var activeConsoleTab: ConsoleTab = .console
+    var consoleFilter: String = ""
+    var enabledLogLevels: Set<ConsoleEntry.Level> = Set(ConsoleEntry.Level.allCases)
+    var consoleEntries: [ConsoleEntry] = []
+    var quickScripts: [QuickScriptItem] = [] {
+        didSet {
+            if let data = try? JSONEncoder().encode(quickScripts) {
+                UserDefaults.standard.set(data, forKey: "ow.quickScripts")
+            }
+        }
+    }
+    var workspaceFiles: [URL] = []
+    var statusBanner: String?
+
+    var accentColor: Color { Color(hex: accentHex) ?? Color(red: 0.686, green: 0.396, blue: 0.675) }
+
+    var activeTab: EditorTab? {
+        get { tabs.first { $0.id == activeTabID } ?? tabs.first }
+        set {
+            guard let newValue, let idx = tabs.firstIndex(where: { $0.id == newValue.id }) else { return }
+            tabs[idx] = newValue
+        }
+    }
+
+    init() {
+        let defaults = UserDefaults.standard
+        if defaults.object(forKey: "ow.threeColumnSplit") != nil {
+            threeColumnSplit = defaults.bool(forKey: "ow.threeColumnSplit")
+        }
+        if let raw = defaults.string(forKey: "ow.sidebarSide"), let side = SidebarSide(rawValue: raw) {
+            sidebarSide = side
+        }
+        if let raw = defaults.string(forKey: "ow.sidebarButtonsPosition"), let pos = SidebarButtonsPosition(rawValue: raw) {
+            sidebarButtonsPosition = pos
+        }
+        sidebarCollapsed = defaults.bool(forKey: "ow.sidebarCollapsed")
+        if let hidden = defaults.array(forKey: "ow.hiddenModules") as? [String] {
+            hiddenModules = Set(hidden.compactMap(SidebarModule.init(rawValue:)))
+        }
+        if let hex = defaults.string(forKey: "ow.accentHex") { accentHex = hex }
+        if defaults.object(forKey: "ow.glassTransparency") != nil {
+            glassTransparency = defaults.double(forKey: "ow.glassTransparency")
+        }
+        if let data = defaults.data(forKey: "ow.quickScripts"),
+           let decoded = try? JSONDecoder().decode([QuickScriptItem].self, from: data) {
+            quickScripts = decoded
+        } else {
+            quickScripts = [
+                QuickScriptItem(name: "Infinite Yield", path: "hub://infinite-yield", source: "loadstring(game:HttpGet('https://raw.githubusercontent.com/EdgeIY/infiniteyield/master/source'))()"),
+                QuickScriptItem(name: "Dex++ Explorer", path: "hub://dex-plus", source: "-- Dex++ Explorer")
+            ]
+        }
+
+        let defaultTab = EditorTab(
+            name: "init.luau",
+            path: "Opiumware > workspace > init.luau",
+            content: "-- Opiumware Custom UI\nlocal Players = game:GetService(\"Players\")\nlocal lp = Players.LocalPlayer\nprint(\"[Opiumware] Ready:\", lp and lp.Name or \"Studio\")\n"
+        )
+        tabs = [defaultTab]
+        activeTabID = defaultTab.id
+        appendLog(.info, "Initialized Opiumware Custom UI (Port \(executorPort))")
+        reloadWorkspace()
+    }
+
+    private func save(_ key: String, _ value: Any) {
+        UserDefaults.standard.set(value, forKey: "ow.\(key)")
+    }
+
+    func selectModule(_ module: SidebarModule) {
+        if activeModule == module {
+            sidebarCollapsed.toggle()
+        } else {
+            activeModule = module
+            if sidebarCollapsed { sidebarCollapsed = false }
+        }
+    }
+
+    func isModuleVisible(_ module: SidebarModule) -> Bool {
+        module == .settings || !hiddenModules.contains(module)
+    }
+
+    func setModuleVisible(_ module: SidebarModule, visible: Bool) {
+        guard module != .settings else { return }
+        if visible { hiddenModules.remove(module) } else { hiddenModules.insert(module) }
+    }
+
+    func isPinnedToQuickMenu(_ name: String) -> Bool {
+        quickScripts.contains { $0.name == name }
+    }
+
+    func toggleQuickScript(name: String, path: String, source: String) {
+        if let idx = quickScripts.firstIndex(where: { $0.name == name }) {
+            quickScripts.remove(at: idx)
+            showBanner("Removed \(name) from Quick Menu")
+        } else {
+            quickScripts.append(QuickScriptItem(name: name, path: path, source: source))
+            showBanner("Added \(name) to Quick Menu")
+        }
+    }
+
+    func reloadWorkspace() {
+        let root = FileManager.default.homeDirectoryForCurrentUser.appendingPathComponent("Opiumware/workspace")
+        guard let items = try? FileManager.default.contentsOfDirectory(at: root, includingPropertiesForKeys: [.isDirectoryKey], options: [.skipsHiddenFiles]) else {
+            workspaceFiles = []
+            return
+        }
+        workspaceFiles = items.sorted { $0.lastPathComponent.localizedCaseInsensitiveCompare($1.lastPathComponent) == .orderedAscending }
+    }
+
+    func openFile(_ url: URL) {
+        let name = url.lastPathComponent
+        if let existing = tabs.first(where: { $0.path == url.path }) {
+            activeTabID = existing.id
+            return
+        }
+        let text = (try? String(contentsOf: url, encoding: .utf8)) ?? "-- Unable to read \(name)"
+        let tab = EditorTab(name: name, path: url.path, content: text)
+        tabs.append(tab)
+        activeTabID = tab.id
+    }
+
+    func addNewTab() {
+        let idx = tabs.count + 1
+        let tab = EditorTab(name: "script_\(idx).luau", path: "Opiumware > workspace > script_\(idx).luau", content: "-- New Luau script\n")
+        tabs.append(tab)
+        activeTabID = tab.id
+    }
+
+    func closeTab(_ tab: EditorTab) {
+        tabs.removeAll { $0.id == tab.id }
+        if tabs.isEmpty { addNewTab() }
+        else if activeTabID == tab.id { activeTabID = tabs.last?.id }
+    }
+
+    func appendLog(_ level: ConsoleEntry.Level, _ message: String) {
+        let fmt = DateFormatter()
+        fmt.dateFormat = "HH:mm:ss"
+        consoleEntries.append(ConsoleEntry(timestamp: fmt.string(from: Date()), level: level, message: message))
+        if consoleEntries.count > 400 { consoleEntries.removeFirst(consoleEntries.count - 400) }
+    }
+
+    func showBanner(_ text: String) {
+        statusBanner = text
+        Task {
+            try? await Task.sleep(for: .seconds(2))
+            if statusBanner == text { statusBanner = nil }
+        }
+    }
+}
+
+extension Color {
+    init?(hex: String) {
+        let cleaned = hex.trimmingCharacters(in: CharacterSet.alphanumerics.inverted)
+        guard cleaned.count == 6, let intVal = UInt64(cleaned, radix: 16) else { return nil }
+        let r = Double((intVal >> 16) & 0xFF) / 255.0
+        let g = Double((intVal >> 8) & 0xFF) / 255.0
+        let b = Double(intVal & 0xFF) / 255.0
+        self.init(red: r, green: g, blue: b)
+    }
+
+    func toHex() -> String {
+        guard let ns = NSColor(self).usingColorSpace(.sRGB) else { return "#AF65AC" }
+        let r = Int(round(ns.redComponent * 255))
+        let g = Int(round(ns.greenComponent * 255))
+        let b = Int(round(ns.blueComponent * 255))
+        return String(format: "#%02X%02X%02X", r, g, b)
+    }
+}
