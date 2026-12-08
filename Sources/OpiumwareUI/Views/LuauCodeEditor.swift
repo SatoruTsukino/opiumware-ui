@@ -29,6 +29,8 @@ struct LuauCodeEditor: NSViewRepresentable {
             webView.evaluateJavaScript("window.setEditorText(\(escaped));", completionHandler: nil)
         }
         webView.evaluateJavaScript("window.setFontSize(\(fontSize));", completionHandler: nil)
+        let accentEsc = Self.jsString(accentHex)
+        webView.evaluateJavaScript("window.setAccentColor(\(accentEsc));", completionHandler: nil)
     }
 
     private static func jsString(_ s: String) -> String {
@@ -84,6 +86,16 @@ struct LuauCodeEditor: NSViewRepresentable {
           .wrap {
             display: flex; width: 100%; height: 100%; overflow: auto;
             padding: 8px 0;
+          }
+          .wrap::-webkit-scrollbar { width: 8px; height: 8px; }
+          .wrap::-webkit-scrollbar-track { background: transparent; }
+          .wrap::-webkit-scrollbar-corner { background: transparent; }
+          .wrap::-webkit-scrollbar-thumb {
+            background: var(--scroll-thumb, rgba(175, 101, 172, 0.36));
+            border-radius: 999px;
+          }
+          .wrap::-webkit-scrollbar-thumb:hover {
+            background: var(--scroll-thumb-hover, rgba(175, 101, 172, 0.58));
           }
           .gutter {
             user-select: none; text-align: right;
@@ -194,6 +206,17 @@ struct LuauCodeEditor: NSViewRepresentable {
               gutter.style.fontSize = sz + 'px';
               render();
             };
+            window.setAccentColor = (hex) => {
+              const m = /^#?([0-9a-f]{6})$/i.exec((hex || '').trim());
+              if (!m) return;
+              const r = parseInt(m[1].slice(0,2), 16);
+              const g = parseInt(m[1].slice(2,4), 16);
+              const b = parseInt(m[1].slice(4,6), 16);
+              document.documentElement.style.setProperty('--scroll-thumb', `rgba(${r},${g},${b},0.36)`);
+              document.documentElement.style.setProperty('--scroll-thumb-hover', `rgba(${r},${g},${b},0.58)`);
+              ta.style.caretColor = '#' + m[1];
+            };
+            window.setAccentColor('\(accentHex)');
             render();
           </script>
         </body>
