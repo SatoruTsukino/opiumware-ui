@@ -87,6 +87,7 @@ struct LuauCodeEditor: NSViewRepresentable {
           }
           .gutter {
             user-select: none; text-align: right;
+            white-space: pre;
             padding: 0 12px 0 12px;
             color: rgba(255,255,255,0.32);
             font-size: \(fontSize)px;
@@ -142,16 +143,17 @@ struct LuauCodeEditor: NSViewRepresentable {
               return s.replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;');
             }
 
+            const tokenRe = /(--[^\\n]*)|(&quot;[^&\\n]*?&quot;|'[^'\\n]*?')|\\b(local|function|if|then|else|elseif|end|for|in|do|while|repeat|until|return|break|and|or|not|true|false|nil)\\b|\\b(game|workspace|script|Enum|task|math|string|table|print|warn|pcall|xpcall|pairs|ipairs|GetService|FindFirstChild|WaitForChild|IsA|GetChildren)\\b|\\b(\\d+(?:\\.\\d+)?)\\b/g;
+
             function highlight(src) {
-              const tokens = [];
-              let out = esc(src);
-              // Comments & strings first via placeholders
-              out = out.replace(/(--[^\\n]*)/g, m => { tokens.push('<span class="cm">'+m+'</span>'); return '\\u0001'+(tokens.length-1)+'\\u0002'; });
-              out = out.replace(/(&quot;[^&\\n]*?&quot;|"[^"\\n]*?"|'[^'\\n]*?')/g, m => { tokens.push('<span class="str">'+m+'</span>'); return '\\u0001'+(tokens.length-1)+'\\u0002'; });
-              out = out.replace(/\\b(local|function|if|then|else|elseif|end|for|in|do|while|repeat|until|return|break|and|or|not|true|false|nil)\\b/g, '<span class="kw">$1</span>');
-              out = out.replace(/\\b(game|workspace|script|Enum|task|math|string|table|print|warn|pcall|xpcall|pairs|ipairs|GetService|FindFirstChild|WaitForChild|IsA|GetChildren)\\b/g, '<span class="fn">$1</span>');
-              out = out.replace(/\\b(\\d+(?:\\.\\d+)?)\\b/g, '<span class="num">$1</span>');
-              out = out.replace(/\\u0001(\\d+)\\u0002/g, (_, i) => tokens[Number(i)]);
+              const out = esc(src).replace(tokenRe, (m, cm, str, kw, fn, num) => {
+                if (cm) return '<span class="cm">' + cm + '</span>';
+                if (str) return '<span class="str">' + str + '</span>';
+                if (kw) return '<span class="kw">' + kw + '</span>';
+                if (fn) return '<span class="fn">' + fn + '</span>';
+                if (num) return '<span class="num">' + num + '</span>';
+                return m;
+              });
               return out + '\\n';
             }
 
