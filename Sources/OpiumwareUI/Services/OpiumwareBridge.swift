@@ -332,12 +332,23 @@ final class OpiumwareBridge {
                 if !activePortSet.contains(state.executorPort) {
                     state.executorPort = firstConnected.port
                 }
+                if !state.inspectionConnected && !state.inspectionConnecting {
+                    state.inspectionPort = firstConnected.port
+                }
                 state.attachedClientName = firstConnected.name
             } else {
                 state.attachedClientName = "Not Attached"
             }
-            state.inspectionConnected = (inspState == "connected")
-            state.inspectionStatusText = inspState.capitalized
+
+            if inspState == "connected" {
+                state.inspectionConnected = true
+                state.inspectionStatusText = "Connected"
+            } else if !state.inspectionConnected && !state.inspectionConnecting {
+                state.inspectionStatusText = inspState.capitalized
+            } else if !activePortSet.isEmpty && !activePortSet.contains(state.inspectionPort) && !state.inspectionConnecting {
+                state.inspectionConnected = false
+                state.inspectionStatusText = "Disconnected"
+            }
         }
     }
 
