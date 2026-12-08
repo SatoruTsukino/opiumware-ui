@@ -159,58 +159,85 @@ struct SidebarContainerView: View {
             }
 
             ScrollView {
-                VStack(alignment: .leading, spacing: 4) {
-                    Text("~/Opiumware/workspace")
+                VStack(alignment: .leading, spacing: 2) {
+                    Text("~/Opiumware")
                         .font(.system(size: 10.5, design: .monospaced))
                         .foregroundStyle(.secondary)
-                        .padding(.bottom, 2)
+                        .padding(.bottom, 3)
 
-                    if state.workspaceFiles.isEmpty {
-                        Text("No files in ~/Opiumware/workspace")
+                    if state.workspaceTree.isEmpty {
+                        Text("No files in ~/Opiumware")
                             .font(.system(size: 11))
                             .foregroundStyle(.secondary)
                     } else {
-                        ForEach(state.workspaceFiles, id: \.self) { url in
-                            let name = url.lastPathComponent
-                            let pinned = state.isPinnedToQuickMenu(name)
-                            HStack(spacing: 6) {
-                                Button {
-                                    state.openFile(url)
-                                } label: {
-                                    HStack(spacing: 5) {
-                                        Image(systemName: url.hasDirectoryPath ? "folder" : "doc.text")
-                                            .font(.system(size: 11))
-                                            .foregroundStyle(url.hasDirectoryPath ? state.accentColor : .secondary)
-                                        Text(name)
-                                            .font(.system(size: 11.5))
-                                            .lineLimit(1)
-                                    }
-                                    .frame(maxWidth: .infinity, alignment: .leading)
-                                }
-                                .buttonStyle(.plain)
-
-                                if !url.hasDirectoryPath {
-                                    Button {
-                                        let content = (try? String(contentsOf: url, encoding: .utf8)) ?? ""
-                                        state.toggleQuickScript(name: name, path: url.path, source: content)
-                                    } label: {
-                                        Text(pinned ? "Pinned" : "+ Quick")
-                                            .font(.system(size: 9.5, weight: .medium))
-                                            .padding(.horizontal, 6)
-                                            .padding(.vertical, 2)
-                                            .background(pinned ? state.accentColor.opacity(0.35) : .white.opacity(0.08))
-                                            .clipShape(RoundedRectangle(cornerRadius: 5))
-                                    }
-                                    .buttonStyle(.plain)
-                                }
-                            }
-                            .padding(.vertical, 3)
-                            .padding(.horizontal, 4)
+                        ForEach(state.workspaceTree) { node in
+                            workspaceNodeView(node, depth: 0)
                         }
                     }
                 }
             }
         }
+    }
+
+    private func workspaceNodeView(_ node: WorkspaceNode, depth: Int) -> AnyView {
+        let expanded = state.expandedFolders.contains(node.url.path)
+        let pinned = state.isPinnedToQuickMenu(node.name)
+        return AnyView(
+            VStack(alignment: .leading, spacing: 2) {
+                HStack(spacing: 5) {
+                    Button {
+                        if node.isDirectory {
+                            state.toggleFolder(node.url.path)
+                        } else {
+                            state.openFile(node.url)
+                        }
+                    } label: {
+                        HStack(spacing: 5) {
+                            if node.isDirectory {
+                                Image(systemName: expanded ? "chevron.down" : "chevron.right")
+                                    .font(.system(size: 9, weight: .semibold))
+                                    .foregroundStyle(.secondary)
+                                    .frame(width: 10)
+                            } else {
+                                Spacer().frame(width: 10)
+                            }
+                            Image(systemName: node.isDirectory ? "folder.fill" : "doc.text")
+                                .font(.system(size: 11))
+                                .foregroundStyle(node.isDirectory ? state.accentColor : .secondary)
+                            Text(node.name)
+                                .font(.system(size: 11.5))
+                                .lineLimit(1)
+                        }
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                    }
+                    .buttonStyle(.plain)
+
+                    if !node.isDirectory {
+                        Button {
+                            let content = (try? String(contentsOf: node.url, encoding: .utf8)) ?? ""
+                            state.toggleQuickScript(name: node.name, path: node.url.path, source: content)
+                        } label: {
+                            Text(pinned ? "Pinned" : "+ Quick")
+                                .font(.system(size: 9.5, weight: .medium))
+                                .padding(.horizontal, 6)
+                                .padding(.vertical, 2)
+                                .background(pinned ? state.accentColor.opacity(0.35) : .white.opacity(0.08))
+                                .clipShape(RoundedRectangle(cornerRadius: 5))
+                        }
+                        .buttonStyle(.plain)
+                    }
+                }
+                .padding(.leading, CGFloat(depth) * 12)
+                .padding(.vertical, 3)
+                .padding(.horizontal, 4)
+
+                if node.isDirectory && expanded {
+                    ForEach(node.children) { child in
+                        workspaceNodeView(child, depth: depth + 1)
+                    }
+                }
+            }
+        )
     }
 
     private var searchView: some View {

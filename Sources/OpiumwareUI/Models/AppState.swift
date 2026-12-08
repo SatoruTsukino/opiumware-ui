@@ -88,6 +88,14 @@ struct QuickScriptItem: Identifiable, Codable, Equatable {
     var source: String
 }
 
+struct WorkspaceNode: Identifiable {
+    var id: String { url.path }
+    let url: URL
+    let name: String
+    let isDirectory: Bool
+    var children: [WorkspaceNode]
+}
+
 struct ConsoleEntry: Identifiable {
     enum Level: String, CaseIterable {
         case log = "Logs"
@@ -178,7 +186,12 @@ final class AppState {
         }
     }
     var workspaceFiles: [URL] = []
+    var workspaceTree: [WorkspaceNode] = []
+    var expandedFolders: Set<String> = []
     var statusBanner: String?
+    private var logTailTask: Task<Void, Never>?
+    private var lastLogOffset: UInt64 = 0
+    private var lastLogURL: URL?
 
     var accentColor: Color { Color(hex: accentHex) ?? Color(red: 0.686, green: 0.396, blue: 0.675) }
 
@@ -219,15 +232,10 @@ final class AppState {
             ]
         }
 
-        let defaultTab = EditorTab(
-            name: "init.luau",
-            path: "Opiumware > workspace > init.luau",
-            content: "-- Opiumware Custom UI\nlocal Players = game:GetService(\"Players\")\nlocal lp = Players.LocalPlayer\nprint(\"[Opiumware] Ready:\", lp and lp.Name or \"Studio\")\n"
-        )
-        tabs = [defaultTab]
-        activeTabID = defaultTab.id
-        appendLog(.info, "Initialized Opiumware Custom UI (Port \(executorPort))")
         reloadWorkspace()
+        restoreInitialTabs()
+        appendLog(.info, "Initialized Opiumware Custom UI (Port \(executorPort))")
+        startRobloxLogTail()
     }
 
     private func save(_ key: String, _ value: Any) {
@@ -267,12 +275,113 @@ final class AppState {
     }
 
     func reloadWorkspace() {
-        let root = FileManager.default.homeDirectoryForCurrentUser.appendingPathComponent("Opiumware/workspace")
-        guard let items = try? FileManager.default.contentsOfDirectory(at: root, includingPropertiesForKeys: [.isDirectoryKey], options: [.skipsHiddenFiles]) else {
-            workspaceFiles = []
-            return
+        let opiumRoot = FileManager.default.homeDirectoryForCurrentUser.appendingPathComponent("Opiumware")
+        workspaceTree = Self.buildTree(at: opiumRoot, depth: 0)
+        // Auto-expand workspace & autoexec on first load
+        if expandedFolders.isEmpty {
+            expandedFolders.insert(opiumRoot.appendingPathComponent("workspace").path)
+            expandedFolders.insert(opiumRoot.appendingPathComponent("autoexec").path)
         }
-        workspaceFiles = items.sorted { $0.lastPathComponent.localizedCaseInsensitiveCompare($1.lastPathComponent) == .orderedAscending }
+        let wsRoot = opiumRoot.appendingPathComponent("workspace")
+        if let items = try? FileManager.default.contentsOfDirectory(at: wsRoot, includingPropertiesForKeys: [.isDirectoryKey], options: [.skipsHiddenFiles]) {
+            workspaceFiles = items.sorted { $0.lastPathComponent.localizedCaseInsensitiveCompare($1.lastPathComponent) == .orderedAscending }
+        } else {
+            workspaceFiles = []
+        }
+    }
+
+    private static func buildTree(at url: URL, depth: Int) -> [WorkspaceNode] {
+        guard depth < 4,
+              let items = try? FileManager.default.contentsOfDirectory(at: url, includingPropertiesForKeys: [.isDirectoryKey], options: [.skipsHiddenFiles])
+        else { return [] }
+        return items
+            .sorted { a, b in
+                let aDir = (try? a.resourceValues(forKeys: [.isDirectoryKey]).isDirectory) ?? false
+                let bDir = (try? b.resourceValues(forKeys: [.isDirectoryKey]).isDirectory) ?? false
+                if aDir != bDir { return aDir && !bDir }
+                return a.lastPathComponent.localizedCaseInsensitiveCompare(b.lastPathComponent) == .orderedAscending
+            }
+            .map { item in
+                let isDir = (try? item.resourceValues(forKeys: [.isDirectoryKey]).isDirectory) ?? false
+                return WorkspaceNode(
+                    url: item,
+                    name: item.lastPathComponent,
+                    isDirectory: isDir,
+                    children: isDir ? buildTree(at: item, depth: depth + 1) : []
+                )
+            }
+    }
+
+    func toggleFolder(_ path: String) {
+        if expandedFolders.contains(path) { expandedFolders.remove(path) }
+        else { expandedFolders.insert(path) }
+    }
+
+    private func restoreInitialTabs() {
+        let opiumRoot = FileManager.default.homeDirectoryForCurrentUser.appendingPathComponent("Opiumware")
+        let autoexec = opiumRoot.appendingPathComponent("autoexec")
+        if let files = try? FileManager.default.contentsOfDirectory(at: autoexec, includingPropertiesForKeys: nil, options: [.skipsHiddenFiles]) {
+            let scripts = files.filter { ["lua", "luau", "txt"].contains($0.pathExtension.lowercased()) }.prefix(4)
+            for file in scripts {
+                openFile(file)
+            }
+        }
+        if tabs.isEmpty {
+            let defaultTab = EditorTab(
+                name: "init.luau",
+                path: "Opiumware > workspace > init.luau",
+                content: "-- Opiumware Custom UI\nlocal Players = game:GetService(\"Players\")\nlocal lp = Players.LocalPlayer\nprint(\"[Opiumware] Ready:\", lp and lp.Name or \"Studio\")\n"
+            )
+            tabs = [defaultTab]
+            activeTabID = defaultTab.id
+        }
+    }
+
+    func startRobloxLogTail() {
+        logTailTask?.cancel()
+        logTailTask = Task { [weak self] in
+            while !Task.isCancelled {
+                self?.pollLatestRobloxLog()
+                try? await Task.sleep(for: .seconds(2))
+            }
+        }
+    }
+
+    private func pollLatestRobloxLog() {
+        let logsDir = FileManager.default.homeDirectoryForCurrentUser.appendingPathComponent("Library/Logs/Roblox")
+        guard let files = try? FileManager.default.contentsOfDirectory(at: logsDir, includingPropertiesForKeys: [.contentModificationDateKey], options: [.skipsHiddenFiles]) else { return }
+        let latest = files
+            .filter { $0.pathExtension.lowercased() == "log" }
+            .max {
+                let d1 = (try? $0.resourceValues(forKeys: [.contentModificationDateKey]).contentModificationDate) ?? .distantPast
+                let d2 = (try? $1.resourceValues(forKeys: [.contentModificationDateKey]).contentModificationDate) ?? .distantPast
+                return d1 < d2
+            }
+        guard let logURL = latest else { return }
+        if lastLogURL != logURL {
+            lastLogURL = logURL
+            lastLogOffset = 0
+        }
+        guard let handle = try? FileHandle(forReadingFrom: logURL) else { return }
+        defer { try? handle.close() }
+        let fileSize = (try? handle.seekToEnd()) ?? 0
+        if lastLogOffset == 0 && fileSize > 8192 {
+            lastLogOffset = fileSize - 8192
+        }
+        guard fileSize > lastLogOffset else { return }
+        try? handle.seek(toOffset: lastLogOffset)
+        let data = handle.readDataToEndOfFile()
+        lastLogOffset = fileSize
+        guard let text = String(data: data, encoding: .utf8) else { return }
+        let lines = text.components(separatedBy: .newlines).filter { !$0.trimmingCharacters(in: .whitespaces).isEmpty }
+        for line in lines.suffix(40) {
+            let level: ConsoleEntry.Level
+            if line.contains("Error") || line.contains("[FLog::Error]") { level = .error }
+            else if line.contains("Warning") || line.contains("Warn") { level = .warning }
+            else if line.contains("[FLog::Output]") { level = .log }
+            else { level = .info }
+            appendLog(level, line)
+        }
     }
 
     func openFile(_ url: URL) {

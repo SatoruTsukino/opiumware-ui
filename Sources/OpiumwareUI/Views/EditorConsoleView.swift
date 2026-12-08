@@ -134,6 +134,7 @@ struct EditorConsoleView: View {
                             } label: {
                                 Text(tab.rawValue)
                                     .font(.system(size: 11, weight: isActive ? .semibold : .regular))
+                                    .fixedSize(horizontal: true, vertical: false)
                                     .padding(.horizontal, 8)
                                     .padding(.vertical, 4)
                                     .background(isActive ? state.accentColor.opacity(0.28) : .clear)
@@ -185,8 +186,9 @@ struct EditorConsoleView: View {
                             HStack(spacing: 3) {
                                 Image(systemName: on ? "checkmark.square.fill" : "square")
                                     .font(.system(size: 9))
-                                Text(lvl.rawValue)
+                                Text(lvl == .warning ? "Warn" : lvl.rawValue)
                                     .font(.system(size: 9.5, weight: .semibold))
+                                    .lineLimit(1)
                             }
                             .padding(.horizontal, 5)
                             .padding(.vertical, 3)

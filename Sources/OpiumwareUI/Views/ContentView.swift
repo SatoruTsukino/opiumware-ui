@@ -86,6 +86,18 @@ struct ContentView: View {
             .keyboardShortcut("k", modifiers: .command)
 
             Button {
+                state.activeModule = .ai
+                state.sidebarCollapsed = false
+            } label: {
+                FrostedPill {
+                    Image(systemName: "mic")
+                        .font(.system(size: 11, weight: .semibold))
+                        .frame(width: 28, height: 28)
+                }
+            }
+            .buttonStyle(.plain)
+
+            Button {
                 state.addNewTab()
             } label: {
                 FrostedPill {
@@ -137,6 +149,18 @@ struct ContentView: View {
             }
             .buttonStyle(.plain)
             .keyboardShortcut(.return, modifiers: .command)
+
+            Button {
+                OpiumwareBridge.shared.probePort(state: state)
+                state.showBanner("Probed port :\(state.executorPort)")
+            } label: {
+                FrostedPill {
+                    Image(systemName: "cube.transparent")
+                        .font(.system(size: 11, weight: .semibold))
+                        .frame(width: 28, height: 28)
+                }
+            }
+            .buttonStyle(.plain)
         }
         .frame(height: 34)
     }
