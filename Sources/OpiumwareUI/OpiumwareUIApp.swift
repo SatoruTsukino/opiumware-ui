@@ -1,54 +1,58 @@
+import AppKit
 import SwiftUI
+
+@MainActor
+final class AppDelegate: NSObject, NSApplicationDelegate {
+    let state = AppState()
+    let menuBar = MenuBarController()
+
+    func applicationDidFinishLaunching(_ notification: Notification) {
+        menuBar.setup(state: state)
+    }
+}
 
 @main
 struct OpiumwareUIApp: App {
-    @State private var state = AppState()
+    @NSApplicationDelegateAdaptor(AppDelegate.self) private var appDelegate
 
     var body: some Scene {
         WindowGroup {
-            ContentView(state: state)
+            ContentView(state: appDelegate.state)
                 .preferredColorScheme(preferredScheme)
         }
         .windowStyle(.hiddenTitleBar)
         .commands {
             CommandGroup(replacing: .newItem) {
                 Button("New Script Tab") {
-                    state.addNewTab()
+                    appDelegate.state.addNewTab()
                 }
                 .keyboardShortcut("t", modifiers: .command)
             }
             CommandMenu("Executor") {
                 Button("Execute Active Tab") {
-                    if let tab = state.activeTab {
-                        OpiumwareBridge.shared.execute(source: tab.content, state: state)
+                    if let tab = appDelegate.state.activeTab {
+                        OpiumwareBridge.shared.execute(source: tab.content, state: appDelegate.state)
                     }
                 }
                 .keyboardShortcut(.return, modifiers: .command)
 
                 Button("Execute Clipboard") {
-                    OpiumwareBridge.shared.executeClipboard(state: state)
+                    OpiumwareBridge.shared.executeClipboard(state: appDelegate.state)
                 }
                 .keyboardShortcut("e", modifiers: [.command, .shift])
 
                 Divider()
 
                 Button("Toggle 3-Column Split") {
-                    state.threeColumnSplit.toggle()
+                    appDelegate.state.threeColumnSplit.toggle()
                 }
                 .keyboardShortcut("\\", modifiers: [.command, .shift])
             }
         }
-
-        MenuBarExtra {
-            MenuBarQuickMenuView(state: state)
-        } label: {
-            MenuBarLabelView()
-        }
-        .menuBarExtraStyle(.window)
     }
 
     private var preferredScheme: ColorScheme? {
-        switch state.colorSchemePref {
+        switch appDelegate.state.colorSchemePref {
         case "Light": return .light
         case "Dark": return .dark
         default: return nil

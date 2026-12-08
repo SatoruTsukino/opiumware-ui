@@ -28,9 +28,7 @@ struct ContentView: View {
                 }
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
             }
-            .padding(.top, 10)
-            .padding(.horizontal, 10)
-            .padding(.bottom, 10)
+            .padding(10)
 
             if state.commandPaletteOpen {
                 commandPaletteOverlay
@@ -54,7 +52,7 @@ struct ContentView: View {
                 .allowsHitTesting(false)
             }
         }
-        .frame(minWidth: 720, minHeight: 480)
+        .frame(minWidth: 760, minHeight: 500)
         .onAppear {
             OpiumwareBridge.shared.probePort(state: state)
         }
@@ -62,8 +60,7 @@ struct ContentView: View {
 
     private var topBar: some View {
         HStack(spacing: 8) {
-            // Leave room for macOS traffic lights
-            Spacer().frame(width: 68)
+            InlineTrafficLights()
 
             Button {
                 state.commandPaletteOpen.toggle()
@@ -133,7 +130,7 @@ struct ContentView: View {
                     Text("Execute")
                         .font(.system(size: 11.5, weight: .semibold))
                 }
-                .padding(.horizontal, 12)
+                .padding(.horizontal, 13)
                 .padding(.vertical, 6)
                 .background(state.accentColor.opacity(0.35))
                 .overlay(Capsule().stroke(state.accentColor.opacity(0.65), lineWidth: 1))

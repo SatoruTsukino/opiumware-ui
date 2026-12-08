@@ -16,7 +16,7 @@ struct FrostedGlassBackground: NSViewRepresentable {
 
     func updateNSView(_ nsView: NSVisualEffectView, context: Context) {
         nsView.material = material
-        nsView.alphaValue = CGFloat(max(0.25, min(0.95, transparency + 0.35)))
+        nsView.alphaValue = CGFloat(max(0.28, min(0.95, transparency + 0.35)))
     }
 }
 
@@ -31,11 +31,154 @@ struct WindowFramePersistence: NSViewRepresentable {
             window.titlebarAppearsTransparent = true
             window.isOpaque = false
             window.backgroundColor = .clear
+            window.isMovableByWindowBackground = true
             window.styleMask.insert(.fullSizeContentView)
+            window.standardWindowButton(.closeButton)?.isHidden = true
+            window.standardWindowButton(.miniaturizeButton)?.isHidden = true
+            window.standardWindowButton(.zoomButton)?.isHidden = true
             window.setFrameAutosaveName(autosaveName)
         }
         return view
     }
 
     func updateNSView(_ nsView: NSView, context: Context) {}
+}
+
+struct InlineTrafficLights: View {
+    @State private var hovering = false
+
+    var body: some View {
+        HStack(spacing: 7) {
+            circleButton(color: Color(hex: "#FF5F57") ?? .red, symbol: "xmark") {
+                NSApp.keyWindow?.performClose(nil)
+            }
+            circleButton(color: Color(hex: "#FEBC2E") ?? .yellow, symbol: "minus") {
+                NSApp.keyWindow?.miniaturize(nil)
+            }
+            circleButton(color: Color(hex: "#28C840") ?? .green, symbol: "plus") {
+                NSApp.keyWindow?.zoom(nil)
+            }
+        }
+        .padding(.horizontal, 6)
+        .onHover { hovering = $0 }
+    }
+
+    private func circleButton(color: Color, symbol: String, action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            ZStack {
+                Circle()
+                    .fill(color)
+                    .frame(width: 12, height: 12)
+                if hovering {
+                    Image(systemName: symbol)
+                        .font(.system(size: 7, weight: .bold))
+                        .foregroundStyle(.black.opacity(0.65))
+                }
+            }
+        }
+        .buttonStyle(.plain)
+    }
+}
+
+struct GlassCard<Content: View>: View {
+    var cornerRadius: CGFloat = 14
+    var tintOpacity: Double = 0.36
+    @ViewBuilder var content: () -> Content
+
+    var body: some View {
+        content()
+            .background(
+                RoundedRectangle(cornerRadius: cornerRadius)
+                    .fill(Color(red: 0.12, green: 0.11, blue: 0.15).opacity(tintOpacity))
+            )
+            .overlay(
+                RoundedRectangle(cornerRadius: cornerRadius)
+                    .stroke(
+                        LinearGradient(
+                            colors: [.white.opacity(0.22), .white.opacity(0.07)],
+                            startPoint: .topLeading,
+                            endPoint: .bottomTrailing
+                        ),
+                        lineWidth: 1
+                    )
+            )
+            .clipShape(RoundedRectangle(cornerRadius: cornerRadius))
+    }
+}
+
+struct SlidingToggle: View {
+    let title: String
+    var subtitle: String? = nil
+    @Binding var isOn: Bool
+    var accent: Color
+
+    var body: some View {
+        HStack(spacing: 8) {
+            VStack(alignment: .leading, spacing: 1) {
+                Text(title)
+                    .font(.system(size: 11.5, weight: .medium))
+                if let subtitle {
+                    Text(subtitle)
+                        .font(.system(size: 10))
+                        .foregroundStyle(.secondary)
+                }
+            }
+            Spacer()
+            Button {
+                withAnimation(.spring(response: 0.22, dampingFraction: 0.78)) {
+                    isOn.toggle()
+                }
+            } label: {
+                ZStack(alignment: isOn ? .trailing : .leading) {
+                    Capsule()
+                        .fill(isOn ? accent : .white.opacity(0.14))
+                        .frame(width: 34, height: 19)
+                        .overlay(
+                            Capsule()
+                                .stroke(.white.opacity(isOn ? 0.28 : 0.12), lineWidth: 1)
+                        )
+                    Circle()
+                        .fill(.white)
+                        .frame(width: 15, height: 15)
+                        .shadow(color: .black.opacity(0.25), radius: 1.5, y: 1)
+                        .padding(2)
+                }
+            }
+            .buttonStyle(.plain)
+        }
+    }
+}
+
+struct SegmentedPillPicker<Option: Hashable>: View {
+    let options: [(Option, String)]
+    @Binding var selection: Option
+    var accent: Color
+
+    var body: some View {
+        HStack(spacing: 3) {
+            ForEach(options, id: \.0) { value, label in
+                let active = selection == value
+                Button {
+                    withAnimation(.easeInOut(duration: 0.15)) {
+                        selection = value
+                    }
+                } label: {
+                    Text(label)
+                        .font(.system(size: 10.5, weight: active ? .semibold : .medium))
+                        .foregroundStyle(active ? .white : .secondary)
+                        .frame(maxWidth: .infinity)
+                        .padding(.vertical, 5)
+                        .background(
+                            RoundedRectangle(cornerRadius: 7)
+                                .fill(active ? accent : .clear)
+                        )
+                }
+                .buttonStyle(.plain)
+            }
+        }
+        .padding(3)
+        .background(.black.opacity(0.24))
+        .overlay(RoundedRectangle(cornerRadius: 9).stroke(.white.opacity(0.1), lineWidth: 1))
+        .clipShape(RoundedRectangle(cornerRadius: 9))
+    }
 }

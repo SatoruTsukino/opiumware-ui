@@ -1,21 +1,60 @@
 import AppKit
 import SwiftUI
 
-struct MenuBarLabelView: View {
-    var body: some View {
-        if let url = Bundle.module.url(forResource: "OpiumwareLogo", withExtension: "png"),
-           let nsImg = NSImage(contentsOf: url) {
-            let resized: NSImage = {
+@MainActor
+final class MenuBarController: NSObject {
+    private var statusItem: NSStatusItem?
+    private let popover = NSPopover()
+    private weak var state: AppState?
+
+    func setup(state: AppState) {
+        self.state = state
+        let item = NSStatusBar.system.statusItem(withLength: NSStatusItem.squareLength)
+        if let button = item.button {
+            button.image = Self.loadMenuBarIcon()
+            button.imagePosition = .imageOnly
+            button.toolTip = "Opiumware Quick Menu"
+            button.action = #selector(togglePopover(_:))
+            button.target = self
+        }
+        statusItem = item
+
+        popover.behavior = .transient
+        popover.animates = true
+        popover.contentViewController = NSHostingController(
+            rootView: MenuBarQuickMenuView(state: state)
+        )
+    }
+
+    @objc private func togglePopover(_ sender: AnyObject?) {
+        guard let button = statusItem?.button else { return }
+        if popover.isShown {
+            popover.performClose(sender)
+        } else {
+            popover.show(relativeTo: button.bounds, of: button, preferredEdge: .minY)
+            popover.contentViewController?.view.window?.makeKey()
+        }
+    }
+
+    private static func loadMenuBarIcon() -> NSImage {
+        let candidates: [URL?] = [
+            Bundle.main.resourceURL?.appendingPathComponent("OpiumwareUI_OpiumwareUI.bundle/OpiumwareLogo.png"),
+            Bundle.main.resourceURL?.appendingPathComponent("OpiumwareLogo.png"),
+            Bundle.module.url(forResource: "OpiumwareLogo", withExtension: "png")
+        ]
+        for url in candidates.compactMap({ $0 }) {
+            if let img = NSImage(contentsOf: url) {
                 let target = NSImage(size: NSSize(width: 18, height: 18))
                 target.lockFocus()
-                nsImg.draw(in: NSRect(x: 0, y: 0, width: 18, height: 18), from: .zero, operation: .sourceOver, fraction: 1.0)
+                img.draw(in: NSRect(x: 0, y: 0, width: 18, height: 18), from: .zero, operation: .sourceOver, fraction: 1.0)
                 target.unlockFocus()
+                target.isTemplate = false
                 return target
-            }()
-            Image(nsImage: resized)
-        } else {
-            Image(systemName: "sparkles")
+            }
         }
+        let fallback = NSImage(systemSymbolName: "circle.hexagongrid.fill", accessibilityDescription: "Opiumware") ?? NSImage()
+        fallback.isTemplate = true
+        return fallback
     }
 }
 
@@ -46,16 +85,18 @@ struct MenuBarQuickMenuView: View {
                     Text("Execute Clipboard")
                     Spacer()
                     Text("⌘⇧E")
-                        .foregroundStyle(.secondary)
+                        .foregroundStyle(.white.opacity(0.75))
                         .font(.system(size: 11))
                 }
+                .padding(.horizontal, 10)
+                .padding(.vertical, 7)
+                .background(state.accentColor)
+                .foregroundStyle(.white)
+                .clipShape(RoundedRectangle(cornerRadius: 8))
             }
-            .buttonStyle(.borderedProminent)
-            .tint(state.accentColor)
+            .buttonStyle(.plain)
 
-            Toggle("Uncap FPS (240)", isOn: $state.uncapFPS)
-                .toggleStyle(.switch)
-                .controlSize(.small)
+            SlidingToggle(title: "Uncap FPS (240)", isOn: $state.uncapFPS, accent: state.accentColor)
 
             Divider()
 
@@ -109,22 +150,24 @@ struct MenuBarQuickMenuView: View {
                     Text("+ Add \(tab.name) to Quick Menu")
                         .frame(maxWidth: .infinity)
                         .font(.system(size: 11, weight: .medium))
+                        .padding(.vertical, 6)
+                        .background(.white.opacity(0.08))
+                        .clipShape(RoundedRectangle(cornerRadius: 8))
                 }
-                .buttonStyle(.bordered)
-                .tint(state.accentColor)
+                .buttonStyle(.plain)
             }
 
             Divider()
 
             Button("Show Main Window") {
                 NSApp.activate(ignoringOtherApps: true)
-                NSApp.windows.first?.makeKeyAndOrderFront(nil)
+                NSApp.windows.first(where: { $0.canBecomeKey })?.makeKeyAndOrderFront(nil)
             }
             .buttonStyle(.plain)
             .font(.system(size: 11))
             .foregroundStyle(.secondary)
         }
         .padding(12)
-        .frame(width: 270)
+        .frame(width: 275)
     }
 }

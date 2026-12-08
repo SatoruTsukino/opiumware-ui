@@ -19,7 +19,7 @@ struct SidebarContainerView: View {
     }
 
     var body: some View {
-        Group {
+        GlassCard {
             if state.sidebarCollapsed {
                 collapsedRail
             } else {
@@ -27,12 +27,6 @@ struct SidebarContainerView: View {
             }
         }
         .frame(width: state.sidebarCollapsed ? 48 : 265)
-        .background(.white.opacity(0.05))
-        .overlay(
-            RoundedRectangle(cornerRadius: 14)
-                .stroke(.white.opacity(0.14), lineWidth: 1)
-        )
-        .clipShape(RoundedRectangle(cornerRadius: 14))
         .animation(state.reduceMotion ? nil : .easeInOut(duration: 0.18), value: state.sidebarCollapsed)
     }
 

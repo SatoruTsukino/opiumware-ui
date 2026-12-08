@@ -4,32 +4,24 @@ struct EditorConsoleView: View {
     @Bindable var state: AppState
 
     var body: some View {
-        Group {
-            if state.threeColumnSplit {
-                if state.sidebarSide == .left {
-                    HStack(spacing: 0) {
-                        editorPane
-                        Divider().opacity(0.25)
-                        consolePane.frame(width: 265)
-                    }
-                } else {
-                    HStack(spacing: 0) {
-                        consolePane.frame(width: 265)
-                        Divider().opacity(0.25)
-                        editorPane
-                    }
+        if state.threeColumnSplit {
+            if state.sidebarSide == .left {
+                HStack(spacing: 8) {
+                    GlassCard { editorPane }
+                    GlassCard { consolePane }.frame(width: 275)
                 }
             } else {
-                VStack(spacing: 0) {
-                    editorPane
-                    Divider().opacity(0.25)
-                    consolePane.frame(height: 165)
+                HStack(spacing: 8) {
+                    GlassCard { consolePane }.frame(width: 275)
+                    GlassCard { editorPane }
                 }
             }
+        } else {
+            VStack(spacing: 8) {
+                GlassCard { editorPane }
+                GlassCard { consolePane }.frame(height: 170)
+            }
         }
-        .background(.white.opacity(0.05))
-        .overlay(RoundedRectangle(cornerRadius: 14).stroke(.white.opacity(0.14), lineWidth: 1))
-        .clipShape(RoundedRectangle(cornerRadius: 14))
     }
 
     private var editorPane: some View {
@@ -41,23 +33,26 @@ struct EditorConsoleView: View {
                         ForEach(state.tabs) { tab in
                             let isActive = state.activeTab?.id == tab.id
                             HStack(spacing: 6) {
+                                Image(systemName: "doc.text")
+                                    .font(.system(size: 10))
+                                    .foregroundStyle(isActive ? state.accentColor : .secondary)
                                 Text(tab.name)
                                     .font(.system(size: 11.5, weight: isActive ? .semibold : .regular))
                                 Button {
                                     state.closeTab(tab)
                                 } label: {
                                     Image(systemName: "xmark")
-                                        .font(.system(size: 9))
-                                        .opacity(0.7)
+                                        .font(.system(size: 9, weight: .semibold))
+                                        .opacity(0.65)
                                 }
                                 .buttonStyle(.plain)
                             }
                             .padding(.horizontal, 10)
                             .padding(.vertical, 6)
-                            .background(isActive ? state.accentColor.opacity(0.25) : .clear)
+                            .background(isActive ? state.accentColor.opacity(0.24) : .white.opacity(0.04))
                             .overlay(
                                 RoundedRectangle(cornerRadius: 8)
-                                    .stroke(isActive ? state.accentColor.opacity(0.45) : .clear, lineWidth: 1)
+                                    .stroke(isActive ? state.accentColor.opacity(0.5) : .white.opacity(0.08), lineWidth: 1)
                             )
                             .clipShape(RoundedRectangle(cornerRadius: 8))
                             .onTapGesture { state.activeTabID = tab.id }
@@ -70,14 +65,15 @@ struct EditorConsoleView: View {
                 } label: {
                     Image(systemName: "plus")
                         .font(.system(size: 11, weight: .semibold))
-                        .padding(6)
+                        .frame(width: 26, height: 26)
                         .background(.white.opacity(0.08))
+                        .overlay(RoundedRectangle(cornerRadius: 7).stroke(.white.opacity(0.12), lineWidth: 1))
                         .clipShape(RoundedRectangle(cornerRadius: 7))
                 }
                 .buttonStyle(.plain)
             }
-            .padding(.horizontal, 8)
-            .padding(.vertical, 6)
+            .padding(.horizontal, 10)
+            .padding(.vertical, 7)
 
             Divider().opacity(0.18)
 
@@ -95,32 +91,49 @@ struct EditorConsoleView: View {
                     } label: {
                         Text(pinned ? "Pinned to Quick Menu" : "+ Quick Menu")
                             .font(.system(size: 10, weight: .medium))
-                            .padding(.horizontal, 7)
-                            .padding(.vertical, 2)
+                            .padding(.horizontal, 8)
+                            .padding(.vertical, 3)
                             .background(pinned ? state.accentColor.opacity(0.32) : .white.opacity(0.08))
-                            .clipShape(RoundedRectangle(cornerRadius: 5))
+                            .overlay(Capsule().stroke(pinned ? state.accentColor.opacity(0.55) : .white.opacity(0.12), lineWidth: 1))
+                            .clipShape(Capsule())
                     }
                     .buttonStyle(.plain)
                 }
-                .padding(.horizontal, 10)
-                .padding(.vertical, 5)
+                .padding(.horizontal, 12)
+                .padding(.vertical, 6)
             }
 
             Divider().opacity(0.12)
 
-            // Code Editor
-            TextEditor(text: Binding(
-                get: { state.activeTab?.content ?? "" },
-                set: { newValue in
-                    guard var tab = state.activeTab else { return }
-                    tab.content = newValue
-                    state.activeTab = tab
+            // Code Editor w/ Line Number Gutter
+            HStack(alignment: .top, spacing: 0) {
+                let lineCount = max(1, (state.activeTab?.content ?? "").components(separatedBy: "\n").count)
+                VStack(alignment: .trailing, spacing: 0) {
+                    ForEach(1...lineCount, id: \.self) { n in
+                        Text("\(n)")
+                            .font(.system(size: CGFloat(state.editorFontSize) - 1, design: .monospaced))
+                            .foregroundStyle(.secondary.opacity(0.55))
+                            .frame(height: CGFloat(state.editorFontSize) * 1.38)
+                    }
                 }
-            ))
-            .font(.system(size: CGFloat(state.editorFontSize), design: .monospaced))
-            .scrollContentBackground(.hidden)
-            .padding(6)
-            .frame(maxWidth: .infinity, maxHeight: .infinity)
+                .padding(.top, 10)
+                .padding(.leading, 10)
+                .padding(.trailing, 8)
+
+                TextEditor(text: Binding(
+                    get: { state.activeTab?.content ?? "" },
+                    set: { newValue in
+                        guard var tab = state.activeTab else { return }
+                        tab.content = newValue
+                        state.activeTab = tab
+                    }
+                ))
+                .font(.system(size: CGFloat(state.editorFontSize), design: .monospaced))
+                .scrollContentBackground(.hidden)
+                .padding(.top, 6)
+                .padding(.trailing, 6)
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
+            }
         }
     }
 
@@ -136,56 +149,75 @@ struct EditorConsoleView: View {
                             } label: {
                                 Text(tab.rawValue)
                                     .font(.system(size: 11, weight: isActive ? .semibold : .regular))
-                                    .padding(.horizontal, 7)
-                                    .padding(.vertical, 3)
+                                    .padding(.horizontal, 8)
+                                    .padding(.vertical, 4)
                                     .background(isActive ? state.accentColor.opacity(0.28) : .clear)
-                                    .clipShape(RoundedRectangle(cornerRadius: 6))
+                                    .overlay(RoundedRectangle(cornerRadius: 7).stroke(isActive ? state.accentColor.opacity(0.45) : .clear, lineWidth: 1))
+                                    .clipShape(RoundedRectangle(cornerRadius: 7))
                             }
                             .buttonStyle(.plain)
                         }
                     }
                 }
                 Spacer()
-                Button("Clear") {
+                Button {
                     state.consoleEntries.removeAll()
+                } label: {
+                    Image(systemName: "trash")
+                        .font(.system(size: 11))
+                        .foregroundStyle(.secondary)
                 }
                 .buttonStyle(.plain)
-                .font(.system(size: 10.5))
-                .foregroundStyle(.secondary)
+                .help("Clear Console")
             }
-            .padding(.horizontal, 8)
-            .padding(.vertical, 6)
+            .padding(.horizontal, 10)
+            .padding(.vertical, 7)
 
             Divider().opacity(0.15)
 
-            HStack(spacing: 6) {
-                TextField("Filter", text: $state.consoleFilter)
-                    .textFieldStyle(.plain)
-                    .font(.system(size: 10.5))
-                ForEach(ConsoleEntry.Level.allCases, id: \.self) { lvl in
-                    let on = state.enabledLogLevels.contains(lvl)
-                    Button {
-                        if on { state.enabledLogLevels.remove(lvl) }
-                        else { state.enabledLogLevels.insert(lvl) }
-                    } label: {
-                        Text(lvl.rawValue)
-                            .font(.system(size: 9.5, weight: .medium))
-                            .padding(.horizontal, 6)
-                            .padding(.vertical, 2)
-                            .background(on ? levelColor(lvl).opacity(0.25) : .white.opacity(0.05))
-                            .foregroundStyle(on ? levelColor(lvl) : .secondary)
-                            .clipShape(Capsule())
+            VStack(spacing: 6) {
+                HStack(spacing: 6) {
+                    Image(systemName: "magnifyingglass")
+                        .font(.system(size: 10.5))
+                        .foregroundStyle(.secondary)
+                    TextField("Filter console", text: $state.consoleFilter)
+                        .textFieldStyle(.plain)
+                        .font(.system(size: 11))
+                }
+                .padding(.horizontal, 8)
+                .padding(.vertical, 5)
+                .background(.black.opacity(0.2))
+                .overlay(RoundedRectangle(cornerRadius: 8).stroke(.white.opacity(0.1), lineWidth: 1))
+                .clipShape(RoundedRectangle(cornerRadius: 8))
+
+                HStack(spacing: 4) {
+                    ForEach(ConsoleEntry.Level.allCases, id: \.self) { lvl in
+                        let on = state.enabledLogLevels.contains(lvl)
+                        Button {
+                            if on { state.enabledLogLevels.remove(lvl) }
+                            else { state.enabledLogLevels.insert(lvl) }
+                        } label: {
+                            Text(lvl.rawValue)
+                                .font(.system(size: 9.5, weight: .semibold))
+                                .padding(.horizontal, 7)
+                                .padding(.vertical, 3)
+                                .frame(maxWidth: .infinity)
+                                .background(on ? levelColor(lvl).opacity(0.25) : .white.opacity(0.05))
+                                .foregroundStyle(on ? levelColor(lvl) : .secondary)
+                                .overlay(Capsule().stroke(on ? levelColor(lvl).opacity(0.45) : .clear, lineWidth: 1))
+                                .clipShape(Capsule())
+                        }
+                        .buttonStyle(.plain)
                     }
-                    .buttonStyle(.plain)
                 }
             }
-            .padding(.horizontal, 8)
-            .padding(.vertical, 5)
+            .padding(.horizontal, 10)
+            .padding(.vertical, 6)
 
             Divider().opacity(0.12)
 
             ScrollView {
-                LazyVStack(alignment: .leading, spacing: 3) {
+                LazyVStack(alignment: .leading, spacing: 4) {
                     ForEach(filteredLogs) { entry in
                         HStack(alignment: .top, spacing: 6) {
                             Text(entry.timestamp)
@@ -199,7 +231,7 @@ struct EditorConsoleView: View {
                         .frame(maxWidth: .infinity, alignment: .leading)
                     }
                 }
-                .padding(8)
+                .padding(10)
             }
         }
     }

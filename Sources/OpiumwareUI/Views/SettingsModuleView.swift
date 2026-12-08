@@ -17,46 +17,43 @@ struct SettingsModuleView: View {
                         .foregroundStyle(.secondary)
                 }
 
-                // Layout & Sidebar
                 settingsHeader("Layout & Sidebar")
                 settingsCard {
-                    Toggle("3-Column Split", isOn: $state.threeColumnSplit)
-                        .font(.system(size: 11.5))
+                    SlidingToggle(title: "3-Column Split", isOn: $state.threeColumnSplit, accent: state.accentColor)
 
                     Text("Sidebar Side (Console flips opposite)")
                         .font(.system(size: 10.5))
                         .foregroundStyle(.secondary)
-                    Picker("", selection: $state.sidebarSide) {
-                        ForEach(SidebarSide.allCases, id: \.self) { side in
-                            Text(side.rawValue).tag(side)
-                        }
-                    }
-                    .pickerStyle(.segmented)
+                    SegmentedPillPicker(
+                        options: SidebarSide.allCases.map { ($0, $0.rawValue) },
+                        selection: $state.sidebarSide,
+                        accent: state.accentColor
+                    )
 
                     Text("Sidebar Buttons Position")
                         .font(.system(size: 10.5))
                         .foregroundStyle(.secondary)
-                    Picker("", selection: $state.sidebarButtonsPosition) {
-                        ForEach(SidebarButtonsPosition.allCases, id: \.self) { pos in
-                            Text(pos.rawValue).tag(pos)
-                        }
-                    }
-                    .pickerStyle(.segmented)
+                    SegmentedPillPicker(
+                        options: SidebarButtonsPosition.allCases.map { ($0, $0.rawValue) },
+                        selection: $state.sidebarButtonsPosition,
+                        accent: state.accentColor
+                    )
                 }
 
-                // Sidebar Modules visibility
                 settingsHeader("Sidebar Modules")
                 settingsCard {
                     ForEach(SidebarModule.allCases.filter { $0 != .settings }) { mod in
-                        Toggle(mod.title, isOn: Binding(
-                            get: { state.isModuleVisible(mod) },
-                            set: { state.setModuleVisible(mod, visible: $0) }
-                        ))
-                        .font(.system(size: 11.5))
+                        SlidingToggle(
+                            title: mod.title,
+                            isOn: Binding(
+                                get: { state.isModuleVisible(mod) },
+                                set: { state.setModuleVisible(mod, visible: $0) }
+                            ),
+                            accent: state.accentColor
+                        )
                     }
                 }
 
-                // Theme Color
                 settingsHeader("Theme Color")
                 settingsCard {
                     LazyVGrid(columns: [GridItem(.adaptive(minimum: 74), spacing: 6)], spacing: 6) {
@@ -77,21 +74,22 @@ struct SettingsModuleView: View {
                                 .padding(.vertical, 4)
                                 .frame(maxWidth: .infinity)
                                 .background(state.accentHex.uppercased() == preset.hex ? state.accentColor.opacity(0.28) : .white.opacity(0.06))
+                                .overlay(Capsule().stroke(state.accentHex.uppercased() == preset.hex ? state.accentColor.opacity(0.6) : .white.opacity(0.1), lineWidth: 1))
                                 .clipShape(Capsule())
                             }
                             .buttonStyle(.plain)
                         }
                     }
 
-                    Picker("", selection: $state.colorStyle) {
-                        Text("Solid").tag("Solid")
-                        Text("Gradient").tag("Gradient")
-                    }
-                    .pickerStyle(.segmented)
+                    SegmentedPillPicker(
+                        options: [("Solid", "Solid"), ("Gradient", "Gradient")],
+                        selection: $state.colorStyle,
+                        accent: state.accentColor
+                    )
 
                     HStack {
                         Text("Custom Accent")
-                            .font(.system(size: 11.5))
+                            .font(.system(size: 11.5, weight: .medium))
                         Spacer()
                         TextField("#AF65AC", text: $hexField)
                             .textFieldStyle(.roundedBorder)
@@ -113,25 +111,23 @@ struct SettingsModuleView: View {
                     }
                 }
 
-                // Appearance & Liquid Glass
                 settingsHeader("Appearance & Liquid Glass")
                 settingsCard {
-                    Picker("", selection: $state.colorSchemePref) {
-                        Text("System").tag("System")
-                        Text("Light").tag("Light")
-                        Text("Dark").tag("Dark")
-                    }
-                    .pickerStyle(.segmented)
+                    SegmentedPillPicker(
+                        options: [("System", "System"), ("Light", "Light"), ("Dark", "Dark")],
+                        selection: $state.colorSchemePref,
+                        accent: state.accentColor
+                    )
 
-                    Picker("", selection: $state.appearanceStyle) {
-                        Text("Classic").tag("Classic")
-                        Text("Liquid Glass").tag("Liquid Glass")
-                    }
-                    .pickerStyle(.segmented)
+                    SegmentedPillPicker(
+                        options: [("Classic", "Classic"), ("Liquid Glass", "Liquid Glass")],
+                        selection: $state.appearanceStyle,
+                        accent: state.accentColor
+                    )
 
                     HStack {
                         Text("Transparency")
-                            .font(.system(size: 11.5))
+                            .font(.system(size: 11.5, weight: .medium))
                         Spacer()
                         Text("\(Int(state.glassTransparency * 100))%")
                             .font(.system(size: 11, design: .monospaced))
@@ -141,35 +137,32 @@ struct SettingsModuleView: View {
                         .tint(state.accentColor)
                 }
 
-                // Editor
                 settingsHeader("Editor")
                 settingsCard {
-                    Picker("", selection: $state.editorEngine) {
-                        Text("Automatic").tag("Automatic")
-                        Text("Monaco").tag("Monaco")
-                        Text("Ace").tag("Ace")
-                    }
-                    .pickerStyle(.segmented)
+                    SegmentedPillPicker(
+                        options: [("Automatic", "Automatic"), ("Monaco", "Monaco"), ("Ace", "Ace")],
+                        selection: $state.editorEngine,
+                        accent: state.accentColor
+                    )
 
                     Stepper("Font Size: \(state.editorFontSize) pt", value: $state.editorFontSize, in: 10...24)
-                        .font(.system(size: 11.5))
-                    Toggle("Show Minimap", isOn: $state.showMinimap).font(.system(size: 11.5))
-                    Toggle("Smooth Scrolling", isOn: $state.smoothScrolling).font(.system(size: 11.5))
-                    Toggle("Luau LSP", isOn: $state.luauLSP).font(.system(size: 11.5))
-                    Toggle("Luau Intellisense", isOn: $state.luauIntellisense).font(.system(size: 11.5))
-                    Toggle("Reduce Motion", isOn: $state.reduceMotion).font(.system(size: 11.5))
+                        .font(.system(size: 11.5, weight: .medium))
+                    SlidingToggle(title: "Show Minimap", isOn: $state.showMinimap, accent: state.accentColor)
+                    SlidingToggle(title: "Smooth Scrolling", subtitle: "Animate editor scrolling", isOn: $state.smoothScrolling, accent: state.accentColor)
+                    SlidingToggle(title: "Luau LSP", subtitle: "Analyze workspace for problems", isOn: $state.luauLSP, accent: state.accentColor)
+                    SlidingToggle(title: "Luau Intellisense", subtitle: "Show code suggestions", isOn: $state.luauIntellisense, accent: state.accentColor)
+                    SlidingToggle(title: "Reduce Motion", subtitle: "Disable animations", isOn: $state.reduceMotion, accent: state.accentColor)
                 }
 
-                // Execution
                 settingsHeader("Execution")
                 settingsCard {
-                    Toggle("Streamproof", isOn: $state.streamproof).font(.system(size: 11.5))
-                    Toggle("Enable Raknet", isOn: $state.enableRaknet).font(.system(size: 11.5))
-                    Toggle("Redirect Errors", isOn: $state.redirectErrors).font(.system(size: 11.5))
-                    Toggle("FPS Cap (\(state.fpsCapTarget) FPS)", isOn: $state.fpsCapEnabled).font(.system(size: 11.5))
+                    SlidingToggle(title: "Streamproof", subtitle: "Hide executor drawings", isOn: $state.streamproof, accent: state.accentColor)
+                    SlidingToggle(title: "Enable Raknet", subtitle: "Enable the Raknet library", isOn: $state.enableRaknet, accent: state.accentColor)
+                    SlidingToggle(title: "Redirect Errors", subtitle: "Redirect script errors to rconsole", isOn: $state.redirectErrors, accent: state.accentColor)
+                    SlidingToggle(title: "FPS Cap (\(state.fpsCapTarget) FPS)", subtitle: "Set scheduler FPS target", isOn: $state.fpsCapEnabled, accent: state.accentColor)
                     HStack {
                         Text("Executor Port")
-                            .font(.system(size: 11.5))
+                            .font(.system(size: 11.5, weight: .medium))
                         Spacer()
                         TextField("8390", value: $state.executorPort, format: .number)
                             .textFieldStyle(.roundedBorder)
@@ -178,16 +171,13 @@ struct SettingsModuleView: View {
                     }
                 }
 
-                // AI Assistant & MCP
                 settingsHeader("AI Assistant & MCP")
                 settingsCard {
-                    Picker("", selection: $state.aiProvider) {
-                        Text("OpenAI").tag("OpenAI")
-                        Text("Anthropic").tag("Anthropic")
-                        Text("Google").tag("Google")
-                        Text("Other").tag("Other")
-                    }
-                    .pickerStyle(.segmented)
+                    SegmentedPillPicker(
+                        options: [("OpenAI", "OpenAI"), ("Anthropic", "Anthropic"), ("Google", "Google"), ("Other", "Other")],
+                        selection: $state.aiProvider,
+                        accent: state.accentColor
+                    )
 
                     TextField("Model", text: $state.aiModel)
                         .textFieldStyle(.roundedBorder)
@@ -199,20 +189,19 @@ struct SettingsModuleView: View {
                         .textFieldStyle(.roundedBorder)
                         .font(.system(size: 11))
 
-                    Toggle("MCP Server", isOn: $state.mcpServerEnabled).font(.system(size: 11.5))
-                    Toggle("Include Open File", isOn: $state.includeOpenFile).font(.system(size: 11.5))
-                    Toggle("Include Workspace", isOn: $state.includeWorkspace).font(.system(size: 11.5))
-                    Toggle("Inspection tools", isOn: $state.inspectionTools).font(.system(size: 11.5))
-                    Toggle("Roblox logs", isOn: $state.robloxLogs).font(.system(size: 11.5))
-                    Toggle("Workspace tools", isOn: $state.workspaceTools).font(.system(size: 11.5))
-                    Toggle("Skip execution prompts", isOn: $state.skipExecutionPrompts).font(.system(size: 11.5))
-                    Toggle("Web search", isOn: $state.webSearchEnabled).font(.system(size: 11.5))
+                    SlidingToggle(title: "MCP Server", subtitle: "Connect MCP clients to Opiumware", isOn: $state.mcpServerEnabled, accent: state.accentColor)
+                    SlidingToggle(title: "Include Open File", isOn: $state.includeOpenFile, accent: state.accentColor)
+                    SlidingToggle(title: "Include Workspace", isOn: $state.includeWorkspace, accent: state.accentColor)
+                    SlidingToggle(title: "Inspection tools", isOn: $state.inspectionTools, accent: state.accentColor)
+                    SlidingToggle(title: "Roblox logs", isOn: $state.robloxLogs, accent: state.accentColor)
+                    SlidingToggle(title: "Workspace tools", isOn: $state.workspaceTools, accent: state.accentColor)
+                    SlidingToggle(title: "Skip execution prompts", isOn: $state.skipExecutionPrompts, accent: state.accentColor)
+                    SlidingToggle(title: "Web search", isOn: $state.webSearchEnabled, accent: state.accentColor)
                 }
 
-                // Global Chat
                 settingsHeader("Global Chat")
                 settingsCard {
-                    Toggle("Enable Global Chat", isOn: $state.globalChatEnabled).font(.system(size: 11.5))
+                    SlidingToggle(title: "Enable Global Chat", subtitle: "Enable the chat service", isOn: $state.globalChatEnabled, accent: state.accentColor)
                 }
             }
             .padding(2)
@@ -230,12 +219,12 @@ struct SettingsModuleView: View {
     }
 
     private func settingsCard<Content: View>(@ViewBuilder content: () -> Content) -> some View {
-        VStack(alignment: .leading, spacing: 8) {
+        VStack(alignment: .leading, spacing: 9) {
             content()
         }
-        .padding(9)
+        .padding(10)
         .background(.white.opacity(0.05))
-        .overlay(RoundedRectangle(cornerRadius: 10).stroke(.white.opacity(0.1), lineWidth: 1))
-        .clipShape(RoundedRectangle(cornerRadius: 10))
+        .overlay(RoundedRectangle(cornerRadius: 11).stroke(.white.opacity(0.1), lineWidth: 1))
+        .clipShape(RoundedRectangle(cornerRadius: 11))
     }
 }
