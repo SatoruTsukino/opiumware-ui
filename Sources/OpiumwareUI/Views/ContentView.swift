@@ -110,23 +110,74 @@ struct ContentView: View {
 
             Spacer()
 
-            // Client Island Pill
-            FrostedPill {
-                HStack(spacing: 6) {
-                    Circle()
-                        .fill(state.isAttached ? Color.green : Color.orange)
-                        .frame(width: 7, height: 7)
-                    Text(state.attachedClientName)
-                        .font(.system(size: 11.5, weight: .medium))
-                    Text(String(state.executorPort))
-                        .font(.system(size: 11, design: .monospaced))
-                        .foregroundStyle(.secondary)
+            // Client Island Pill (Multi-Instance Selector)
+            let connectedCount = state.clients.filter(\.isConnected).count
+            let selectedCount = state.executeOnAllConnected ? connectedCount : state.clients.filter { $0.isSelected && $0.isConnected }.count
+            Button {
+                state.clientPopoverOpen.toggle()
+                OpiumwareBridge.shared.probeAllPorts(state: state)
+            } label: {
+                FrostedPill {
+                    HStack(spacing: 6) {
+                        Circle()
+                            .fill(connectedCount > 0 ? Color.green : Color.orange)
+                            .frame(width: 7, height: 7)
+                        Text(connectedCount > 1 ? "\(connectedCount) Clients (\(selectedCount) active)" : state.attachedClientName)
+                            .font(.system(size: 11.5, weight: .medium))
+                        Text(String(state.clients.first(where: { $0.isConnected && $0.isSelected })?.port ?? state.executorPort))
+                            .font(.system(size: 11, design: .monospaced))
+                            .foregroundStyle(.secondary)
+                        Image(systemName: "chevron.down")
+                            .font(.system(size: 9, weight: .semibold))
+                            .foregroundStyle(.secondary)
+                    }
+                    .padding(.horizontal, 12)
+                    .padding(.vertical, 6)
                 }
-                .padding(.horizontal, 12)
-                .padding(.vertical, 6)
             }
-            .onTapGesture {
-                OpiumwareBridge.shared.probePort(state: state)
+            .buttonStyle(.plain)
+            .popover(isPresented: $state.clientPopoverOpen, arrowEdge: .bottom) {
+                VStack(alignment: .leading, spacing: 8) {
+                    HStack {
+                        Text("Multi-Instance Clients")
+                            .font(.system(size: 12, weight: .semibold))
+                        Spacer()
+                        Button {
+                            OpiumwareBridge.shared.probeAllPorts(state: state)
+                        } label: {
+                            Image(systemName: "arrow.clockwise")
+                                .font(.system(size: 11))
+                        }
+                        .buttonStyle(.plain)
+                    }
+
+                    SlidingToggle(title: "Execute on All Connected", isOn: $state.executeOnAllConnected, accent: state.accentColor)
+
+                    Divider()
+
+                    ForEach($state.clients) { $client in
+                        HStack(spacing: 8) {
+                            Circle()
+                                .fill(client.isConnected ? Color.green : Color.gray.opacity(0.45))
+                                .frame(width: 7, height: 7)
+                            VStack(alignment: .leading, spacing: 1) {
+                                Text(client.name)
+                                    .font(.system(size: 11.5, weight: .medium))
+                                Text("Port \(String(client.port)) · \(client.isConnected ? "Connected" : "Offline")")
+                                    .font(.system(size: 10, design: .monospaced))
+                                    .foregroundStyle(.secondary)
+                            }
+                            Spacer()
+                            Toggle("", isOn: $client.isSelected)
+                                .labelsHidden()
+                                .toggleStyle(.switch)
+                                .controlSize(.mini)
+                                .disabled(state.executeOnAllConnected)
+                        }
+                    }
+                }
+                .padding(12)
+                .frame(width: 260)
             }
 
             Spacer()

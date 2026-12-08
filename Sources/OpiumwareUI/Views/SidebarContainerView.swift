@@ -174,6 +174,42 @@ struct SidebarContainerView: View {
                             workspaceNodeView(node, depth: 0)
                         }
                     }
+
+                    Divider().opacity(0.2).padding(.vertical, 6)
+
+                    HStack {
+                        Text("Quick Scripts")
+                            .font(.system(size: 11, weight: .semibold))
+                            .foregroundStyle(state.accentColor)
+                        Spacer()
+                        Text("\(state.quickScripts.count)")
+                            .font(.system(size: 10))
+                            .foregroundStyle(.secondary)
+                    }
+                    .padding(.bottom, 2)
+
+                    ForEach(state.quickScripts) { item in
+                        HStack(spacing: 6) {
+                            Image(systemName: "bolt.fill")
+                                .font(.system(size: 9.5))
+                                .foregroundStyle(state.accentColor)
+                            Text(item.name)
+                                .font(.system(size: 11.5))
+                                .lineLimit(1)
+                            Spacer()
+                            Button("Run") {
+                                OpiumwareBridge.shared.execute(source: item.source, state: state)
+                            }
+                            .buttonStyle(.plain)
+                            .font(.system(size: 10, weight: .semibold))
+                            .padding(.horizontal, 7)
+                            .padding(.vertical, 2)
+                            .background(state.accentColor.opacity(0.28))
+                            .clipShape(Capsule())
+                        }
+                        .padding(.vertical, 3)
+                        .padding(.horizontal, 4)
+                    }
                 }
             }
         }

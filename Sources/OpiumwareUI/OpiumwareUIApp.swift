@@ -20,6 +20,7 @@ struct OpiumwareUIApp: App {
             ContentView(state: appDelegate.state)
                 .preferredColorScheme(preferredScheme)
         }
+        .defaultSize(width: 1120, height: 700)
         .windowStyle(.hiddenTitleBar)
         .commands {
             CommandGroup(replacing: .newItem) {

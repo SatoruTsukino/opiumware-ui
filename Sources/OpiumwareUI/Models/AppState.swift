@@ -96,6 +96,14 @@ struct WorkspaceNode: Identifiable {
     var children: [WorkspaceNode]
 }
 
+struct ExecutorClient: Identifiable, Equatable {
+    var id: Int { port }
+    let port: Int
+    var name: String
+    var isConnected: Bool
+    var isSelected: Bool
+}
+
 struct ConsoleEntry: Identifiable {
     enum Level: String, CaseIterable {
         case log = "Logs"
@@ -172,6 +180,11 @@ final class AppState {
     var commandQuery: String = ""
     var attachedClientName: String = "RobloxPlayer"
     var isAttached: Bool = true
+    var clients: [ExecutorClient] = (8390...8395).map {
+        ExecutorClient(port: $0, name: "RobloxPlayer #\($0 - 8389)", isConnected: $0 == 8390, isSelected: $0 == 8390)
+    }
+    var executeOnAllConnected: Bool = false
+    var clientPopoverOpen: Bool = false
     var tabs: [EditorTab] = []
     var activeTabID: UUID?
     var activeConsoleTab: ConsoleTab = .console
@@ -319,11 +332,13 @@ final class AppState {
 
     private func restoreInitialTabs() {
         let opiumRoot = FileManager.default.homeDirectoryForCurrentUser.appendingPathComponent("Opiumware")
-        let autoexec = opiumRoot.appendingPathComponent("autoexec")
-        if let files = try? FileManager.default.contentsOfDirectory(at: autoexec, includingPropertiesForKeys: nil, options: [.skipsHiddenFiles]) {
-            let scripts = files.filter { ["lua", "luau", "txt"].contains($0.pathExtension.lowercased()) }.prefix(4)
-            for file in scripts {
-                openFile(file)
+        for sub in ["autoexec", "workspace"] where tabs.count < 4 {
+            let dir = opiumRoot.appendingPathComponent(sub)
+            if let files = try? FileManager.default.contentsOfDirectory(at: dir, includingPropertiesForKeys: nil, options: [.skipsHiddenFiles]) {
+                let scripts = files.filter { ["lua", "luau", "txt"].contains($0.pathExtension.lowercased()) }
+                for file in scripts where tabs.count < 4 {
+                    openFile(file)
+                }
             }
         }
         if tabs.isEmpty {
