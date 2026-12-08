@@ -16,6 +16,16 @@ struct ContentView: View {
                     .ignoresSafeArea()
             }
 
+            if !state.uiBackgroundPath.isEmpty,
+               let bgImg = NSImage(contentsOfFile: state.uiBackgroundPath) {
+                Image(nsImage: bgImg)
+                    .resizable()
+                    .scaledToFill()
+                    .opacity(0.28)
+                    .ignoresSafeArea()
+                    .allowsHitTesting(false)
+            }
+
             WindowFramePersistence(autosaveName: "OpiumwareCustomUIMainWindow", streamproof: state.streamproof)
                 .frame(width: 0, height: 0)
 
@@ -211,6 +221,7 @@ struct ContentView: View {
                     }
                     .padding(.horizontal, 13)
                     .padding(.vertical, 6)
+                    .background(state.colorStyle == "Gradient" ? AnyShapeStyle(state.accentFill.opacity(0.35)) : AnyShapeStyle(Color.clear))
                 }
             }
             .buttonStyle(.plain)

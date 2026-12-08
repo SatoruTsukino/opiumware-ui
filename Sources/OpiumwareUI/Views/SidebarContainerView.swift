@@ -808,7 +808,11 @@ struct InspectionModuleView: View {
                 if inspectionMode == "Dex", let sel = state.selectedInspectionNode {
                     Divider().opacity(0.2)
                     VStack(alignment: .leading, spacing: 5) {
-                        HStack {
+                        HStack(spacing: 5) {
+                            let icon = classIcon(for: sel.className)
+                            Image(systemName: icon.symbol)
+                                .font(.system(size: 11))
+                                .foregroundStyle(icon.color)
                             Text(sel.name)
                                 .font(.system(size: 11.5, weight: .semibold))
                             Spacer()
@@ -867,6 +871,11 @@ struct InspectionModuleView: View {
                             .font(.system(size: 9))
                             .foregroundStyle(.secondary)
                             .frame(width: 10)
+                        let icon = classIcon(for: node.className)
+                        Image(systemName: icon.symbol)
+                            .font(.system(size: 10.5))
+                            .foregroundStyle(icon.color)
+                            .frame(width: 13)
                         Text(node.name)
                             .font(.system(size: 11.5, weight: .medium))
                         Text(node.className)
@@ -890,5 +899,35 @@ struct InspectionModuleView: View {
                 }
             }
         )
+    }
+
+    private func classIcon(for className: String) -> (symbol: String, color: Color) {
+        switch className {
+        case "DataModel": return ("globe", .cyan)
+        case "Workspace": return ("cube.transparent", .blue)
+        case "Players": return ("person.2.fill", .green)
+        case "Player": return ("person.fill", .green)
+        case "Lighting": return ("sun.max.fill", .yellow)
+        case "ReplicatedStorage", "ReplicatedFirst", "ServerStorage": return ("archivebox.fill", .indigo)
+        case "ServerScriptService": return ("terminal.fill", .orange)
+        case "StarterGui", "PlayerGui", "ScreenGui": return ("macwindow", .pink)
+        case "StarterPack", "Backpack", "Tool": return ("backpack.fill", .brown)
+        case "StarterPlayer", "StarterPlayerScripts", "StarterCharacterScripts": return ("figure.walk", .mint)
+        case "SoundService", "Sound": return ("speaker.wave.2.fill", .teal)
+        case "LocalScript": return ("doc.text.fill", .cyan)
+        case "ModuleScript": return ("shippingbox.fill", .purple)
+        case "Script": return ("scroll.fill", .green)
+        case "RemoteEvent", "UnreliableRemoteEvent": return ("bolt.horizontal.fill", .yellow)
+        case "RemoteFunction": return ("arrow.left.arrow.right", .orange)
+        case "BindableEvent", "BindableFunction": return ("link", .indigo)
+        case "Folder": return ("folder.fill", .yellow)
+        case "Model": return ("cube.fill", .orange)
+        case "Part", "MeshPart", "UnionOperation", "WedgePart", "CornerWedgePart": return ("square.3.layers.3d", .gray)
+        case "Camera": return ("camera.fill", .red)
+        case "Humanoid": return ("figure.stand", .mint)
+        case "Frame", "ScrollingFrame", "TextLabel", "TextButton", "ImageLabel", "ImageButton", "TextBox": return ("rectangle.on.rectangle", .pink)
+        case "ValueBase", "StringValue", "IntValue", "NumberValue", "BoolValue", "ObjectValue": return ("tag.fill", .teal)
+        default: return ("puzzlepiece.extension.fill", .secondary)
+        }
     }
 }

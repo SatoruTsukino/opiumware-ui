@@ -151,49 +151,76 @@ final class AppState {
     }
 
     // Theme & Appearance
-    var colorStyle: String = "Solid"
-    var accentHex: String = "#AF65AC" { didSet { save("accentHex", accentHex) } }
-    var colorSchemePref: String = "System"
-    var appearanceStyle: String = "Liquid Glass"
-    var glassTransparency: Double = 0.51 { didSet { save("glassTransparency", glassTransparency) } }
+    var colorStyle: String = "Solid" { didSet { saveOpiumwarePref("opiumware.accentStyle", colorStyle.lowercased()) } }
+    var accentHex: String = "#AF65AC" { didSet { save("accentHex", accentHex); saveOpiumwarePref("opiumware.accentColor", accentHex) } }
+    var colorSchemePref: String = "System" { didSet { saveOpiumwarePref("opiumware.colorScheme", colorSchemePref.lowercased()) } }
+    var appearanceStyle: String = "Liquid Glass" { didSet { saveOpiumwarePref("opiumware.glassThemeEnabled", appearanceStyle == "Liquid Glass") } }
+    var glassTransparency: Double = 0.51 { didSet { save("glassTransparency", glassTransparency); saveOpiumwarePref("opiumware.glassTransparency", glassTransparency) } }
+    var uiBackgroundPath: String = "" { didSet { save("uiBackgroundPath", uiBackgroundPath) } }
+    var editorBackgroundPath: String = "" { didSet { saveOpiumwarePref("opiumware.editorBackgroundPath", editorBackgroundPath) } }
 
     // Editor Settings
-    var editorEngine: String = "Automatic"
-    var editorFontSize: Int = 15
-    var editorFontFamily: String = "SF Mono"
-    var showMinimap: Bool = false
-    var smoothScrolling: Bool = true
-    var luauLSP: Bool = true
-    var luauIntellisense: Bool = true
-    var reduceMotion: Bool = true
+    var editorEngine: String = "Automatic" { didSet { saveOpiumwarePref("opiumware.editorEngine", editorEngine.lowercased()) } }
+    var editorFontSize: Int = 15 { didSet { save("editorFontSize", editorFontSize) } }
+    var editorFontFamily: String = "SF Mono" { didSet { save("editorFontFamily", editorFontFamily) } }
+    var showMinimap: Bool = false { didSet { saveOpiumwarePref("opiumware.showMinimap", showMinimap) } }
+    var smoothScrolling: Bool = true { didSet { save("smoothScrolling", smoothScrolling) } }
+    var luauLSP: Bool = true { didSet { saveOpiumwarePref("opiumware.luauLSPEnabled", luauLSP); refreshDiagnostics() } }
+    var luauIntellisense: Bool = true { didSet { saveOpiumwarePref("opiumware.luauIntellisenseEnabled", luauIntellisense) } }
+    var reduceMotion: Bool = true { didSet { saveOpiumwarePref("opiumware.reduceMotion", reduceMotion) } }
 
-    // Execution Settings (synced with ~/Opiumware/settings.json)
-    var streamproof: Bool = true { didSet { syncOpiumwareSettings() } }
-    var enableRaknet: Bool = false { didSet { syncOpiumwareSettings() } }
-    var redirectErrors: Bool = true { didSet { syncOpiumwareSettings() } }
-    var fpsCapEnabled: Bool = false { didSet { syncOpiumwareSettings() } }
-    var fpsCapTarget: Int = 60 { didSet { syncOpiumwareSettings() } }
-    var uncapFPS: Bool = false { didSet { syncOpiumwareSettings() } }
-    var executorPort: Int = 8390
+    // Execution Settings (synced with ~/Opiumware/settings.json + com.opiumware.ui)
+    var streamproof: Bool = true { didSet { syncOpiumwareSettings(); saveOpiumwarePref("opiumware.streamproofEnabled", streamproof) } }
+    var enableRaknet: Bool = false {
+        didSet {
+            syncOpiumwareSettings()
+            saveOpiumwarePref("opiumware.raknetEnabled", enableRaknet)
+            if inspectionConnected { OpiumwareBridge.shared.setCapture(target: "raknet", enabled: enableRaknet, state: self) }
+        }
+    }
+    var redirectErrors: Bool = true { didSet { syncOpiumwareSettings(); saveOpiumwarePref("opiumware.redirectErrorsEnabled", redirectErrors) } }
+    var fpsCapEnabled: Bool = false {
+        didSet {
+            if !isLoadingSettings && fpsCapEnabled && uncapFPS { uncapFPS = false }
+            syncOpiumwareSettings()
+            saveOpiumwarePref("opiumware.uncapFPSEnabled", !fpsCapEnabled)
+        }
+    }
+    var fpsCapTarget: Int = 60 { didSet { syncOpiumwareSettings(); saveOpiumwarePref("opiumware.uncapFPS", fpsCapTarget) } }
+    var uncapFPS: Bool = false {
+        didSet {
+            if !isLoadingSettings && uncapFPS && fpsCapEnabled { fpsCapEnabled = false }
+            syncOpiumwareSettings()
+            saveOpiumwarePref("opiumware.uncapFPSEnabled", uncapFPS)
+        }
+    }
+    var executorPort: Int = 8390 { didSet { saveOpiumwarePref("opiumware.executorPort", executorPort); inspectionPort = executorPort } }
 
     // AI Assistant & MCP Settings
-    var aiProvider: String = "Google"
-    var aiModel: String = "gemini-3.8-flash"
+    var aiProvider: String = "Google" { didSet { saveOpiumwarePref("opiumware.aiProvider", aiProvider.lowercased()) } }
+    var aiModel: String = "gemini-3.8-flash" { didSet { saveOpiumwarePref("opiumware.aiGeminiModel", aiModel) } }
     var aiReasoning: String = "Auto"
-    var aiEndpoint: String = "https://generativelanguage.googleapis.com"
+    var aiEndpoint: String = "https://generativelanguage.googleapis.com" { didSet { saveOpiumwarePref("opiumware.aiCompatibleEndpoint", aiEndpoint) } }
     var aiApiKey: String = ""
-    var mcpServerEnabled: Bool = true
+    var mcpServerEnabled: Bool = true {
+        didSet {
+            if !isLoadingSettings {
+                if mcpServerEnabled { OpiumwareBridge.shared.probeAllPorts(state: self) }
+                else { OpiumwareBridge.shared.stopMCP(state: self) }
+            }
+        }
+    }
     var includeOpenFile: Bool = true
     var includeWorkspace: Bool = true
     var inspectionTools: Bool = true
     var robloxLogs: Bool = true
     var workspaceTools: Bool = true
-    var skipExecutionPrompts: Bool = true
+    var skipExecutionPrompts: Bool = true { didSet { saveOpiumwarePref("opiumware.ai.skipExecutionPrompts", skipExecutionPrompts) } }
     var webSearchEnabled: Bool = true
-    var globalChatEnabled: Bool = false
+    var globalChatEnabled: Bool = false { didSet { saveOpiumwarePref("opiumware.globalChatEnabled", globalChatEnabled) } }
 
     // Music
-    var spotifyClientID: String = "b1dd327c64cb4f5895778899e35"
+    var spotifyClientID: String = "b1dd327c64cb4f5895778899e35" { didSet { saveOpiumwarePref("opiumware.spotifyClientID", spotifyClientID) } }
 
     // Live UI State
     var commandPaletteOpen: Bool = false
@@ -222,6 +249,7 @@ final class AppState {
     var consoleFilter: String = ""
     var enabledLogLevels: Set<ConsoleEntry.Level> = Set(ConsoleEntry.Level.allCases)
     var consoleEntries: [ConsoleEntry] = []
+    var problems: [String] = []
     var quickScripts: [QuickScriptItem] = [] {
         didSet {
             if let data = try? JSONEncoder().encode(quickScripts) {
@@ -238,12 +266,23 @@ final class AppState {
     private var lastLogURL: URL?
 
     var accentColor: Color { Color(hex: accentHex) ?? Color(red: 0.686, green: 0.396, blue: 0.675) }
+    var accentFill: LinearGradient {
+        if colorStyle == "Gradient" {
+            return LinearGradient(
+                colors: [accentColor, accentColor.opacity(0.68)],
+                startPoint: .topLeading,
+                endPoint: .bottomTrailing
+            )
+        }
+        return LinearGradient(colors: [accentColor], startPoint: .topLeading, endPoint: .bottomTrailing)
+    }
 
     var activeTab: EditorTab? {
         get { tabs.first { $0.id == activeTabID } ?? tabs.first }
         set {
             guard let newValue, let idx = tabs.firstIndex(where: { $0.id == newValue.id }) else { return }
             tabs[idx] = newValue
+            refreshDiagnostics()
         }
     }
 
@@ -285,8 +324,14 @@ final class AppState {
         loadOpiumwareSettings()
         reloadWorkspace()
         restoreInitialTabs()
+        refreshDiagnostics()
         appendLog(.info, "Initialized Opiumware Custom UI (Port \(executorPort))")
         startRobloxLogTail()
+    }
+
+    private func saveOpiumwarePref(_ key: String, _ value: Any) {
+        guard !isLoadingSettings else { return }
+        UserDefaults(suiteName: "com.opiumware.ui")?.set(value, forKey: key)
     }
 
     private func opiumwareSettingsURL() -> URL {
@@ -298,13 +343,72 @@ final class AppState {
     func loadOpiumwareSettings() {
         isLoadingSettings = true
         defer { isLoadingSettings = false }
+        if let suite = UserDefaults(suiteName: "com.opiumware.ui") {
+            if let v = suite.string(forKey: "opiumware.accentColor"), !v.isEmpty { accentHex = v }
+            if let v = suite.string(forKey: "opiumware.accentStyle") { colorStyle = v.capitalized }
+            if let v = suite.string(forKey: "opiumware.colorScheme") { colorSchemePref = v.capitalized }
+            if suite.object(forKey: "opiumware.glassThemeEnabled") != nil {
+                appearanceStyle = suite.bool(forKey: "opiumware.glassThemeEnabled") ? "Liquid Glass" : "Classic"
+            }
+            if suite.object(forKey: "opiumware.glassTransparency") != nil {
+                glassTransparency = max(0.25, min(0.90, suite.double(forKey: "opiumware.glassTransparency")))
+            }
+            if let v = suite.string(forKey: "opiumware.editorEngine") { editorEngine = v.capitalized }
+            if suite.object(forKey: "opiumware.showMinimap") != nil { showMinimap = suite.bool(forKey: "opiumware.showMinimap") }
+            if suite.object(forKey: "opiumware.luauLSPEnabled") != nil { luauLSP = suite.bool(forKey: "opiumware.luauLSPEnabled") }
+            if suite.object(forKey: "opiumware.luauIntellisenseEnabled") != nil { luauIntellisense = suite.bool(forKey: "opiumware.luauIntellisenseEnabled") }
+            if suite.object(forKey: "opiumware.reduceMotion") != nil { reduceMotion = suite.bool(forKey: "opiumware.reduceMotion") }
+            if let v = suite.string(forKey: "opiumware.editorBackgroundPath") { editorBackgroundPath = v }
+            if suite.object(forKey: "opiumware.executorPort") != nil {
+                let p = suite.integer(forKey: "opiumware.executorPort")
+                if p > 0 { executorPort = p; inspectionPort = p }
+            }
+            if suite.object(forKey: "opiumware.ai.skipExecutionPrompts") != nil {
+                skipExecutionPrompts = suite.bool(forKey: "opiumware.ai.skipExecutionPrompts")
+            }
+            if suite.object(forKey: "opiumware.globalChatEnabled") != nil {
+                globalChatEnabled = suite.bool(forKey: "opiumware.globalChatEnabled")
+            }
+        }
+        if let uiBg = UserDefaults.standard.string(forKey: "ow.uiBackgroundPath") { uiBackgroundPath = uiBg }
+        if UserDefaults.standard.object(forKey: "ow.editorFontSize") != nil {
+            editorFontSize = max(10, min(24, UserDefaults.standard.integer(forKey: "ow.editorFontSize")))
+        }
+        if UserDefaults.standard.object(forKey: "ow.smoothScrolling") != nil {
+            smoothScrolling = UserDefaults.standard.bool(forKey: "ow.smoothScrolling")
+        }
+
         guard let data = try? Data(contentsOf: opiumwareSettingsURL()),
               let json = try? JSONSerialization.jsonObject(with: data) as? [String: Any] else { return }
         if let v = json["streamproof"] as? Bool { streamproof = v }
         if let v = json["raknet"] as? Bool { enableRaknet = v }
         if let v = json["redirecterrors"] as? Bool { redirectErrors = v }
-        if let v = json["uncapfps"] as? Bool { uncapFPS = v }
+        if let v = json["uncapfps"] as? Bool { uncapFPS = v; fpsCapEnabled = !v }
         if let v = json["fpsCap"] as? Int { fpsCapTarget = v }
+    }
+
+    func refreshDiagnostics() {
+        guard luauLSP, let tab = activeTab else {
+            problems = []
+            return
+        }
+        var found: [String] = []
+        let lines = tab.content.components(separatedBy: .newlines)
+        var parens = 0
+        var braces = 0
+        for (idx, line) in lines.enumerated() {
+            for ch in line {
+                if ch == "(" { parens += 1 }
+                else if ch == ")" { parens -= 1 }
+                else if ch == "{" { braces += 1 }
+                else if ch == "}" { braces -= 1 }
+            }
+            if parens < 0 { found.append("L\(idx + 1): Unmatched ')'"); parens = 0 }
+            if braces < 0 { found.append("L\(idx + 1): Unmatched '}'"); braces = 0 }
+        }
+        if parens > 0 { found.append("EOF: \(parens) unclosed '('") }
+        if braces > 0 { found.append("EOF: \(braces) unclosed '{'") }
+        problems = found
     }
 
     func syncOpiumwareSettings() {

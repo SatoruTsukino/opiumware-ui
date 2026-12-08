@@ -158,21 +158,34 @@ struct EditorConsoleView: View {
 
             Divider().opacity(0.12)
 
-            LuauCodeEditor(
-                text: Binding(
-                    get: { state.activeTab?.content ?? "" },
-                    set: { newValue in
-                        guard var tab = state.activeTab else { return }
-                        tab.content = newValue
-                        state.activeTab = tab
-                    }
-                ),
-                fontSize: state.editorFontSize,
-                accentHex: state.accentHex,
-                showMinimap: state.showMinimap,
-                smoothScrolling: state.smoothScrolling
-            )
+            ZStack {
+                if !state.editorBackgroundPath.isEmpty,
+                   let img = NSImage(contentsOfFile: state.editorBackgroundPath) {
+                    Image(nsImage: img)
+                        .resizable()
+                        .scaledToFill()
+                        .opacity(0.22)
+                        .clipped()
+                        .allowsHitTesting(false)
+                }
+                LuauCodeEditor(
+                    text: Binding(
+                        get: { state.activeTab?.content ?? "" },
+                        set: { newValue in
+                            guard var tab = state.activeTab else { return }
+                            tab.content = newValue
+                            state.activeTab = tab
+                        }
+                    ),
+                    fontSize: state.editorFontSize,
+                    accentHex: state.accentHex,
+                    showMinimap: state.showMinimap,
+                    smoothScrolling: state.smoothScrolling,
+                    intellisense: state.luauIntellisense
+                )
+            }
             .frame(maxWidth: .infinity, maxHeight: .infinity)
+            .clipped()
         }
     }
 }
@@ -191,16 +204,28 @@ struct ConsolePanelView: View {
                             let isActive = state.activeConsoleTab == tab
                             Button {
                                 state.activeConsoleTab = tab
+                                if tab == .problems { state.refreshDiagnostics() }
                             } label: {
-                                Text(tab.rawValue)
-                                    .font(.system(size: 11, weight: isActive ? .semibold : .regular))
-                                    .fixedSize(horizontal: true, vertical: false)
-                                    .padding(.horizontal, 8)
-                                    .padding(.vertical, 4)
-                                    .background(isActive ? state.accentColor.opacity(0.28) : .clear)
-                                    .overlay(RoundedRectangle(cornerRadius: 7).stroke(isActive ? state.accentColor.opacity(0.5) : .clear, lineWidth: 1))
-                                    .clipShape(RoundedRectangle(cornerRadius: 7))
-                                    .contentShape(Rectangle())
+                                HStack(spacing: 4) {
+                                    Text(tab.rawValue)
+                                    if tab == .problems && !state.problems.isEmpty {
+                                        Text("\(state.problems.count)")
+                                            .font(.system(size: 9.5, weight: .bold, design: .monospaced))
+                                            .padding(.horizontal, 5)
+                                            .padding(.vertical, 1)
+                                            .background(Color.orange.opacity(0.28))
+                                            .foregroundStyle(.orange)
+                                            .clipShape(Capsule())
+                                    }
+                                }
+                                .font(.system(size: 11, weight: isActive ? .semibold : .regular))
+                                .fixedSize(horizontal: true, vertical: false)
+                                .padding(.horizontal, 8)
+                                .padding(.vertical, 4)
+                                .background(isActive ? state.accentColor.opacity(0.28) : .clear)
+                                .overlay(RoundedRectangle(cornerRadius: 7).stroke(isActive ? state.accentColor.opacity(0.5) : .clear, lineWidth: 1))
+                                .clipShape(RoundedRectangle(cornerRadius: 7))
+                                .contentShape(Rectangle())
                             }
                             .buttonStyle(.plain)
                         }
@@ -280,43 +305,77 @@ struct ConsolePanelView: View {
 
             Divider().opacity(0.12)
 
-            ScrollViewReader { proxy in
-                ZStack(alignment: .bottomTrailing) {
-                    ScrollView {
-                        LazyVStack(alignment: .leading, spacing: 5) {
-                            ForEach(filteredLogs) { entry in
+            if state.activeConsoleTab == .problems {
+                ScrollView {
+                    LazyVStack(alignment: .leading, spacing: 6) {
+                        if !state.luauLSP {
+                            Text("Luau LSP is disabled in Settings")
+                                .font(.system(size: 11))
+                                .foregroundStyle(.secondary)
+                        } else if state.problems.isEmpty {
+                            HStack(spacing: 6) {
+                                Image(systemName: "checkmark.circle.fill")
+                                    .foregroundStyle(.green)
+                                Text("No problems detected")
+                                    .foregroundStyle(.secondary)
+                            }
+                            .font(.system(size: 11))
+                        } else {
+                            ForEach(Array(state.problems.enumerated()), id: \.offset) { _, prob in
                                 HStack(alignment: .top, spacing: 6) {
-                                    Circle()
-                                        .fill(levelColor(entry.level))
-                                        .frame(width: 5, height: 5)
-                                        .padding(.top, 5)
-                                    Text(entry.timestamp)
-                                        .foregroundStyle(.secondary)
-                                    Text(entry.message)
+                                    Image(systemName: "exclamationmark.triangle.fill")
+                                        .font(.system(size: 10.5))
+                                        .foregroundStyle(.orange)
+                                        .padding(.top, 2)
+                                    Text(prob)
+                                        .font(.system(size: 11, design: .monospaced))
                                         .textSelection(.enabled)
                                 }
-                                .font(.system(size: 10.5, design: .monospaced))
                                 .frame(maxWidth: .infinity, alignment: .leading)
-                                .id(entry.id)
                             }
                         }
-                        .padding(10)
                     }
-
-                    if let last = filteredLogs.last {
-                        Button {
-                            withAnimation { proxy.scrollTo(last.id, anchor: .bottom) }
-                        } label: {
-                            Image(systemName: "arrow.down")
-                                .font(.system(size: 10, weight: .bold))
-                                .foregroundStyle(.white)
-                                .frame(width: 24, height: 24)
-                                .background(state.accentColor)
-                                .clipShape(Circle())
-                                .shadow(radius: 4)
+                    .padding(10)
+                }
+            } else {
+                ScrollViewReader { proxy in
+                    ZStack(alignment: .bottomTrailing) {
+                        ScrollView {
+                            LazyVStack(alignment: .leading, spacing: 5) {
+                                ForEach(filteredLogs) { entry in
+                                    HStack(alignment: .top, spacing: 6) {
+                                        Circle()
+                                            .fill(levelColor(entry.level))
+                                            .frame(width: 5, height: 5)
+                                            .padding(.top, 5)
+                                        Text(entry.timestamp)
+                                            .foregroundStyle(.secondary)
+                                        Text(entry.message)
+                                            .textSelection(.enabled)
+                                    }
+                                    .font(.system(size: 10.5, design: .monospaced))
+                                    .frame(maxWidth: .infinity, alignment: .leading)
+                                    .id(entry.id)
+                                }
+                            }
+                            .padding(10)
                         }
-                        .buttonStyle(.plain)
-                        .padding(10)
+
+                        if let last = filteredLogs.last {
+                            Button {
+                                withAnimation { proxy.scrollTo(last.id, anchor: .bottom) }
+                            } label: {
+                                Image(systemName: "arrow.down")
+                                    .font(.system(size: 10, weight: .bold))
+                                    .foregroundStyle(.white)
+                                    .frame(width: 24, height: 24)
+                                    .background(state.accentColor)
+                                    .clipShape(Circle())
+                                    .shadow(radius: 4)
+                            }
+                            .buttonStyle(.plain)
+                            .padding(10)
+                        }
                     }
                 }
             }

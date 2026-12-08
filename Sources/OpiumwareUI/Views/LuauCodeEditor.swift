@@ -7,6 +7,7 @@ struct LuauCodeEditor: NSViewRepresentable {
     var accentHex: String
     var showMinimap: Bool = false
     var smoothScrolling: Bool = true
+    var intellisense: Bool = true
 
     func makeCoordinator() -> Coordinator {
         Coordinator(self)
@@ -19,7 +20,7 @@ struct LuauCodeEditor: NSViewRepresentable {
         webView.setValue(false, forKey: "drawsBackground")
         webView.navigationDelegate = context.coordinator
         context.coordinator.webView = webView
-        webView.loadHTMLString(Self.htmlTemplate(fontSize: fontSize, accentHex: accentHex, showMinimap: showMinimap, smoothScrolling: smoothScrolling), baseURL: nil)
+        webView.loadHTMLString(Self.htmlTemplate(fontSize: fontSize, accentHex: accentHex, showMinimap: showMinimap, smoothScrolling: smoothScrolling, intellisense: intellisense), baseURL: nil)
         return webView
     }
 
@@ -33,7 +34,7 @@ struct LuauCodeEditor: NSViewRepresentable {
         webView.evaluateJavaScript("window.setFontSize(\(fontSize));", completionHandler: nil)
         let accentEsc = Self.jsString(accentHex)
         webView.evaluateJavaScript("window.setAccentColor(\(accentEsc));", completionHandler: nil)
-        webView.evaluateJavaScript("window.setEditorPrefs(\(showMinimap), \(smoothScrolling));", completionHandler: nil)
+        webView.evaluateJavaScript("window.setEditorPrefs(\(showMinimap), \(smoothScrolling), \(intellisense));", completionHandler: nil)
     }
 
     private static func jsString(_ s: String) -> String {
@@ -72,7 +73,7 @@ struct LuauCodeEditor: NSViewRepresentable {
         }
     }
 
-    private static func htmlTemplate(fontSize: Int, accentHex: String, showMinimap: Bool, smoothScrolling: Bool) -> String {
+    private static func htmlTemplate(fontSize: Int, accentHex: String, showMinimap: Bool, smoothScrolling: Bool, intellisense: Bool) -> String {
         """
         <!DOCTYPE html>
         <html>
@@ -153,6 +154,19 @@ struct LuauCodeEditor: NSViewRepresentable {
           .str { color: #f59e0b; }
           .cm { color: #71717a; font-style: italic; }
           .num { color: #4ade80; }
+          #ac {
+            display: none; position: fixed; bottom: 12px; left: 54px; z-index: 20;
+            background: rgba(24,24,28,0.92); backdrop-filter: blur(12px);
+            border: 1px solid rgba(255,255,255,0.14); border-radius: 8px;
+            padding: 4px; min-width: 170px; max-width: 240px;
+            box-shadow: 0 8px 24px rgba(0,0,0,0.45);
+          }
+          #ac.on { display: block; }
+          .ac-item {
+            padding: 4px 8px; border-radius: 5px; font-size: 11px; color: #e4e4e7;
+            cursor: pointer; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+          }
+          .ac-item.sel, .ac-item:hover { background: rgba(175,101,172,0.35); color: #fff; }
         </style>
         </head>
         <body>
@@ -164,12 +178,24 @@ struct LuauCodeEditor: NSViewRepresentable {
             </div>
             <div class="minimap" id="minimap"></div>
           </div>
+          <div id="ac"></div>
           <script>
             const ta = document.getElementById('ta');
             const hi = document.getElementById('hi');
             const gutter = document.getElementById('gutter');
             const minimap = document.getElementById('minimap');
             const wrap = document.getElementById('wrap');
+            const ac = document.getElementById('ac');
+            let acEnabled = \(intellisense);
+            let acMatches = [];
+            let acIdx = 0;
+            const luauWords = [
+              'local','function','if','then','else','elseif','end','for','in','do','while','repeat','until','return','break',
+              'game','workspace','script','Enum','task.wait','task.spawn','task.defer','Instance.new',
+              'GetService','FindFirstChild','WaitForChild','GetChildren','GetDescendants','IsA',
+              'Players','ReplicatedStorage','RunService','UserInputService','TweenService','HttpService','Workspace',
+              'print','warn','error','pcall','xpcall','pairs','ipairs','loadstring','getgenv','hookfunction','getrawmetatable','firesignal','firetouchinterest'
+            ];
 
             function esc(s) {
               return s.replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;');
@@ -200,14 +226,49 @@ struct LuauCodeEditor: NSViewRepresentable {
               ta.style.height = hi.scrollHeight + 'px';
             }
 
+            function hideAC() { ac.classList.remove('on'); acMatches = []; }
+            function applyAC(word) {
+              const s = ta.selectionStart;
+              const before = ta.value.slice(0, s);
+              const m = /([A-Za-z_][A-Za-z0-9_.]*)$/.exec(before);
+              if (!m) { hideAC(); return; }
+              const start = s - m[1].length;
+              ta.value = ta.value.slice(0, start) + word + ta.value.slice(s);
+              ta.selectionStart = ta.selectionEnd = start + word.length;
+              hideAC();
+              ta.dispatchEvent(new Event('input'));
+            }
+            function updateAC() {
+              if (!acEnabled) { hideAC(); return; }
+              const before = ta.value.slice(0, ta.selectionStart);
+              const m = /([A-Za-z_][A-Za-z0-9_.]*)$/.exec(before);
+              if (!m || m[1].length < 2) { hideAC(); return; }
+              const q = m[1].toLowerCase();
+              acMatches = luauWords.filter(w => w.toLowerCase().startsWith(q) && w !== m[1]).slice(0, 6);
+              if (!acMatches.length) { hideAC(); return; }
+              acIdx = 0;
+              ac.innerHTML = acMatches.map((w, i) => `<div class="ac-item${i===0?' sel':''}" data-w="${w}">${w}</div>`).join('');
+              ac.querySelectorAll('.ac-item').forEach(el => {
+                el.addEventListener('mousedown', (ev) => { ev.preventDefault(); applyAC(el.dataset.w); });
+              });
+              ac.classList.add('on');
+            }
+
             ta.addEventListener('input', () => {
               render();
+              updateAC();
               if (window.webkit?.messageHandlers?.editorChanged) {
                 window.webkit.messageHandlers.editorChanged.postMessage(ta.value);
               }
             });
 
             ta.addEventListener('keydown', (e) => {
+              if (ac.classList.contains('on')) {
+                if (e.key === 'ArrowDown') { e.preventDefault(); acIdx = (acIdx + 1) % acMatches.length; [...ac.children].forEach((c,i)=>c.classList.toggle('sel', i===acIdx)); return; }
+                if (e.key === 'ArrowUp') { e.preventDefault(); acIdx = (acIdx - 1 + acMatches.length) % acMatches.length; [...ac.children].forEach((c,i)=>c.classList.toggle('sel', i===acIdx)); return; }
+                if (e.key === 'Escape') { e.preventDefault(); hideAC(); return; }
+                if (e.key === 'Tab' || e.key === 'Enter') { e.preventDefault(); applyAC(acMatches[acIdx]); return; }
+              }
               if (e.key === 'Tab') {
                 e.preventDefault();
                 const s = ta.selectionStart, end = ta.selectionEnd;
@@ -219,6 +280,7 @@ struct LuauCodeEditor: NSViewRepresentable {
 
             window.setEditorText = (text) => {
               ta.value = text || '';
+              hideAC();
               render();
             };
             window.setFontSize = (sz) => {
@@ -237,12 +299,14 @@ struct LuauCodeEditor: NSViewRepresentable {
               document.documentElement.style.setProperty('--scroll-thumb-hover', `rgba(${r},${g},${b},0.58)`);
               ta.style.caretColor = '#' + m[1];
             };
-            window.setEditorPrefs = (showMap, smooth) => {
+            window.setEditorPrefs = (showMap, smooth, intel) => {
               minimap.classList.toggle('on', !!showMap);
               wrap.style.scrollBehavior = smooth ? 'smooth' : 'auto';
+              acEnabled = intel !== false;
+              if (!acEnabled) hideAC();
             };
             window.setAccentColor('\(accentHex)');
-            window.setEditorPrefs(\(showMinimap), \(smoothScrolling));
+            window.setEditorPrefs(\(showMinimap), \(smoothScrolling), \(intellisense));
             render();
           </script>
         </body>

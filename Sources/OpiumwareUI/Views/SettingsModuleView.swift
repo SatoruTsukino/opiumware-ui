@@ -1,4 +1,5 @@
 import SwiftUI
+import UniformTypeIdentifiers
 
 struct SettingsModuleView: View {
     @Bindable var state: AppState
@@ -135,6 +136,9 @@ struct SettingsModuleView: View {
                     }
                     Slider(value: $state.glassTransparency, in: 0.25...0.90)
                         .tint(state.accentColor)
+
+                    backgroundPickerRow(title: "UI Background", path: $state.uiBackgroundPath)
+                    backgroundPickerRow(title: "Editor Background", path: $state.editorBackgroundPath)
                 }
 
                 settingsHeader("Editor")
@@ -216,6 +220,38 @@ struct SettingsModuleView: View {
         Text(title)
             .font(.system(size: 11, weight: .semibold))
             .foregroundStyle(state.accentColor)
+    }
+
+    private func backgroundPickerRow(title: String, path: Binding<String>) -> some View {
+        HStack(spacing: 6) {
+            VStack(alignment: .leading, spacing: 1) {
+                Text(title)
+                    .font(.system(size: 11.5, weight: .medium))
+                Text(path.wrappedValue.isEmpty ? "None" : URL(fileURLWithPath: path.wrappedValue).lastPathComponent)
+                    .font(.system(size: 9.5))
+                    .foregroundStyle(.secondary)
+                    .lineLimit(1)
+            }
+            Spacer()
+            if !path.wrappedValue.isEmpty {
+                Button("Clear") {
+                    path.wrappedValue = ""
+                }
+                .buttonStyle(.bordered)
+                .controlSize(.mini)
+            }
+            Button("Choose…") {
+                let panel = NSOpenPanel()
+                panel.allowedContentTypes = [.png, .jpeg, .heic, .image]
+                panel.canChooseFiles = true
+                panel.canChooseDirectories = false
+                if panel.runModal() == .OK, let url = panel.url {
+                    path.wrappedValue = url.path
+                }
+            }
+            .buttonStyle(.bordered)
+            .controlSize(.mini)
+        }
     }
 
     private func settingsCard<Content: View>(@ViewBuilder content: () -> Content) -> some View {

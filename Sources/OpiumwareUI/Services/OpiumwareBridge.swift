@@ -40,6 +40,18 @@ final class OpiumwareMCPTransport: @unchecked Sendable {
         return result
     }
 
+    func stop() {
+        queue.sync {
+            initialized = false
+            if process?.isRunning == true {
+                process?.terminate()
+            }
+            process = nil
+            stdinPipe = nil
+            stdoutPipe = nil
+        }
+    }
+
     private func ensureStarted() async throws {
         let needsStart: Bool = queue.sync {
             process == nil || !(process?.isRunning ?? false) || !initialized
@@ -213,6 +225,12 @@ final class OpiumwareBridge {
 
     func probePort(state: AppState) {
         probeAllPorts(state: state)
+    }
+
+    func stopMCP(state: AppState) {
+        mcp.stop()
+        state.appendLog(.info, "MCP server stopped")
+        state.showBanner("MCP server stopped")
     }
 
     func probeAllPorts(state: AppState) {
