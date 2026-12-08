@@ -28,7 +28,10 @@ struct ContentView: View {
                 }
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
             }
-            .padding(10)
+            .padding(.horizontal, 10)
+            .padding(.bottom, 10)
+            .padding(.top, 10)
+            .ignoresSafeArea(.container, edges: .top)
 
             if state.commandPaletteOpen {
                 commandPaletteOverlay
@@ -103,7 +106,7 @@ struct ContentView: View {
                         .frame(width: 7, height: 7)
                     Text(state.attachedClientName)
                         .font(.system(size: 11.5, weight: .medium))
-                    Text("\(state.executorPort)")
+                    Text(String(state.executorPort))
                         .font(.system(size: 11, design: .monospaced))
                         .foregroundStyle(.secondary)
                 }
@@ -148,7 +151,10 @@ struct ContentView: View {
                 TextField("Type a command or module...", text: $state.commandQuery)
                     .textFieldStyle(.plain)
                     .font(.system(size: 13))
-                    .padding(10)
+                    .padding(.horizontal, 10)
+            .padding(.bottom, 10)
+            .padding(.top, 10)
+            .ignoresSafeArea(.container, edges: .top)
 
                 Divider()
 
@@ -169,7 +175,10 @@ struct ContentView: View {
                     .buttonStyle(.plain)
                 }
             }
-            .padding(10)
+            .padding(.horizontal, 10)
+            .padding(.bottom, 10)
+            .padding(.top, 10)
+            .ignoresSafeArea(.container, edges: .top)
             .frame(width: 380)
             .background(.ultraThinMaterial)
             .overlay(RoundedRectangle(cornerRadius: 14).stroke(.white.opacity(0.2), lineWidth: 1))
