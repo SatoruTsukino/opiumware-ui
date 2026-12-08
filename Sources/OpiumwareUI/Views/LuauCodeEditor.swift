@@ -52,13 +52,23 @@ struct LuauCodeEditor: NSViewRepresentable {
         let hasV3Monaco = FileManager.default.fileExists(atPath: Self.v3EditorDir.appendingPathComponent("monaco/vs/loader.js").path)
         let hasV3Ace = FileManager.default.fileExists(atPath: Self.v3EditorDir.appendingPathComponent("ace/ace.js").path)
 
+        let tempDir = FileManager.default.temporaryDirectory
         if editorEngine == "Ace", hasV3Ace {
-            webView.loadHTMLString(Self.aceHTML(fontSize: fontSize, accentHex: accentHex, showMinimap: showMinimap, smoothScrolling: smoothScrolling, intellisense: intellisense), baseURL: Self.v3EditorDir)
+            let html = Self.aceHTML(fontSize: fontSize, accentHex: accentHex, showMinimap: showMinimap, smoothScrolling: smoothScrolling, intellisense: intellisense)
+            let url = tempDir.appendingPathComponent("opiumware_ace.html")
+            if (try? html.write(to: url, atomically: true, encoding: .utf8)) != nil {
+                webView.loadFileURL(url, allowingReadAccessTo: URL(fileURLWithPath: "/"))
+                return
+            }
         } else if (editorEngine == "Monaco" || editorEngine == "Automatic"), hasV3Monaco {
-            webView.loadHTMLString(Self.monacoHTML(fontSize: fontSize, accentHex: accentHex, showMinimap: showMinimap, smoothScrolling: smoothScrolling, intellisense: intellisense), baseURL: Self.v3EditorDir)
-        } else {
-            webView.loadHTMLString(Self.fallbackHTML(fontSize: fontSize, accentHex: accentHex, showMinimap: showMinimap, smoothScrolling: smoothScrolling, intellisense: intellisense), baseURL: nil)
+            let html = Self.monacoHTML(fontSize: fontSize, accentHex: accentHex, showMinimap: showMinimap, smoothScrolling: smoothScrolling, intellisense: intellisense)
+            let url = tempDir.appendingPathComponent("opiumware_monaco.html")
+            if (try? html.write(to: url, atomically: true, encoding: .utf8)) != nil {
+                webView.loadFileURL(url, allowingReadAccessTo: URL(fileURLWithPath: "/"))
+                return
+            }
         }
+        webView.loadHTMLString(Self.fallbackHTML(fontSize: fontSize, accentHex: accentHex, showMinimap: showMinimap, smoothScrolling: smoothScrolling, intellisense: intellisense), baseURL: nil)
     }
 
     private static func jsString(_ s: String) -> String {
@@ -110,6 +120,7 @@ struct LuauCodeEditor: NSViewRepresentable {
         <html>
         <head>
         <meta charset="utf-8">
+        <base href="\(v3EditorDir.absoluteString)">
         <style>
           html, body, #container { width: 100%; height: 100%; margin: 0; padding: 0; overflow: hidden; background: transparent !important; }
           .monaco-editor, .monaco-editor-background, .monaco-editor .margin { background: transparent !important; }
@@ -187,6 +198,19 @@ struct LuauCodeEditor: NSViewRepresentable {
               });
             });
 
+            setTimeout(() => {
+              if (editor) return;
+              const c = document.getElementById('container');
+              c.innerHTML = '<textarea id="fb" spellcheck="false" style="width:100%;height:100%;background:transparent;color:#e4e4e7;border:none;outline:none;padding:10px;font:13px/1.5 \\"SF Mono\\",monospace;resize:none;"></textarea>';
+              const fb = document.getElementById('fb');
+              fb.value = pendingText || '';
+              fb.addEventListener('input', () => {
+                window.webkit?.messageHandlers?.editorChanged?.postMessage(fb.value);
+              });
+              window.setEditorText = (t) => { pendingText = t || ''; fb.value = pendingText; };
+              window.setFontSize = (sz) => { fb.style.fontSize = sz + 'px'; };
+            }, 700);
+
             window.setEditorText = (text) => {
               pendingText = text || '';
               if (!editor) return;
@@ -227,6 +251,7 @@ struct LuauCodeEditor: NSViewRepresentable {
         <html>
         <head>
         <meta charset="utf-8">
+        <base href="\(v3EditorDir.absoluteString)">
         <style>
           html, body { width: 100%; height: 100%; margin: 0; padding: 0; overflow: hidden; background: transparent !important; display: flex; }
           #editor { flex: 1; height: 100%; background: transparent !important; font-family: "SF Mono", ui-monospace, Menlo, monospace; }
@@ -293,6 +318,7 @@ struct LuauCodeEditor: NSViewRepresentable {
         <html>
         <head>
         <meta charset="utf-8">
+        <base href="\(v3EditorDir.absoluteString)">
         <style>
           * { box-sizing: border-box; margin: 0; padding: 0; }
           html, body {
