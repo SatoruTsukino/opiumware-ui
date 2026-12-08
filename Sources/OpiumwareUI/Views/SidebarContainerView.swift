@@ -587,6 +587,8 @@ struct InspectionModuleView: View {
     var isPopout: Bool
     @State private var inspectionMode: String = "Dex"
     @State private var expandedPaths: Set<String> = []
+    @State private var captureRemotes: Bool = false
+    @State private var captureRaknet: Bool = false
     @Environment(\.openWindow) private var openWindow
 
     var body: some View {
@@ -734,9 +736,21 @@ struct InspectionModuleView: View {
                                     inspectionNodeRow(node, depth: 0)
                                 }
                             }
-                        } else if inspectionMode == "Remotes" {
+                        } else if inspectionMode == "Remotes" || inspectionMode == "Raknet" {
+                            let target = inspectionMode == "Remotes" ? "remotes" : "raknet"
+                            SlidingToggle(
+                                title: "Capture \(inspectionMode)",
+                                isOn: inspectionMode == "Remotes" ? $captureRemotes : $captureRaknet,
+                                accent: state.accentColor
+                            )
+                            .onChange(of: captureRemotes) { _, on in
+                                OpiumwareBridge.shared.setCapture(target: "remotes", enabled: on, state: state)
+                            }
+                            .onChange(of: captureRaknet) { _, on in
+                                OpiumwareBridge.shared.setCapture(target: "raknet", enabled: on, state: state)
+                            }
                             if state.inspectionRemotes.isEmpty {
-                                Text("No RemoteEvents captured yet")
+                                Text("No \(inspectionMode) events captured yet")
                                     .font(.system(size: 11.5))
                                     .foregroundStyle(.secondary)
                             } else {
@@ -759,23 +773,25 @@ struct InspectionModuleView: View {
     }
 
     private func inspectionNodeRow(_ node: InspectionNode, depth: Int) -> AnyView {
-        let hasKids = !(node.children?.isEmpty ?? true)
+        let hasKids = !(node.children?.isEmpty ?? false)
         let expanded = expandedPaths.contains(node.path)
         return AnyView(
             VStack(alignment: .leading, spacing: 2) {
                 Button {
-                    if expanded { expandedPaths.remove(node.path) }
-                    else { expandedPaths.insert(node.path) }
+                    if expanded {
+                        expandedPaths.remove(node.path)
+                    } else {
+                        expandedPaths.insert(node.path)
+                        Task {
+                            await OpiumwareBridge.shared.fetchInspectionChildren(nodeID: node.path, state: state)
+                        }
+                    }
                 } label: {
                     HStack(spacing: 5) {
-                        if hasKids {
-                            Image(systemName: expanded ? "chevron.down" : "chevron.right")
-                                .font(.system(size: 9))
-                                .foregroundStyle(.secondary)
-                                .frame(width: 10)
-                        } else {
-                            Spacer().frame(width: 10)
-                        }
+                        Image(systemName: expanded ? "chevron.down" : "chevron.right")
+                            .font(.system(size: 9))
+                            .foregroundStyle(.secondary)
+                            .frame(width: 10)
                         Text(node.name)
                             .font(.system(size: 12, weight: .medium))
                         Text(node.className)
