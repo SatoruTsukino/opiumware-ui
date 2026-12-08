@@ -50,6 +50,28 @@ struct OpiumwareUIApp: App {
                 .keyboardShortcut("\\", modifiers: [.command, .shift])
             }
         }
+
+        Window("Console", id: "console") {
+            ZStack {
+                FrostedGlassBackground(transparency: appDelegate.state.glassTransparency)
+                    .ignoresSafeArea()
+                ConsolePanelView(state: appDelegate.state, isPopout: true)
+                    .padding(10)
+            }
+            .preferredColorScheme(preferredScheme)
+        }
+        .defaultSize(width: 480, height: 420)
+
+        Window("Inspection", id: "inspection") {
+            ZStack {
+                FrostedGlassBackground(transparency: appDelegate.state.glassTransparency)
+                    .ignoresSafeArea()
+                InspectionModuleView(state: appDelegate.state, isPopout: true)
+                    .padding(12)
+            }
+            .preferredColorScheme(preferredScheme)
+        }
+        .defaultSize(width: 420, height: 540)
     }
 
     private var preferredScheme: ColorScheme? {

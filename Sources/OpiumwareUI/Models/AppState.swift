@@ -122,6 +122,8 @@ struct ConsoleEntry: Identifiable {
 final class AppState {
     // Layout & Sidebar
     var threeColumnSplit: Bool = true { didSet { save("threeColumnSplit", threeColumnSplit) } }
+    var consoleWidth: Double = 285 { didSet { save("consoleWidth", consoleWidth) } }
+    var consoleHeight: Double = 185 { didSet { save("consoleHeight", consoleHeight) } }
     var sidebarSide: SidebarSide = .left { didSet { save("sidebarSide", sidebarSide.rawValue) } }
     var sidebarButtonsPosition: SidebarButtonsPosition = .top { didSet { save("sidebarButtonsPosition", sidebarButtonsPosition.rawValue) } }
     var sidebarCollapsed: Bool = false { didSet { save("sidebarCollapsed", sidebarCollapsed) } }
@@ -220,6 +222,12 @@ final class AppState {
         let defaults = UserDefaults.standard
         if defaults.object(forKey: "ow.threeColumnSplit") != nil {
             threeColumnSplit = defaults.bool(forKey: "ow.threeColumnSplit")
+        }
+        if defaults.object(forKey: "ow.consoleWidth") != nil {
+            consoleWidth = max(220, min(520, defaults.double(forKey: "ow.consoleWidth")))
+        }
+        if defaults.object(forKey: "ow.consoleHeight") != nil {
+            consoleHeight = max(120, min(420, defaults.double(forKey: "ow.consoleHeight")))
         }
         if let raw = defaults.string(forKey: "ow.sidebarSide"), let side = SidebarSide(rawValue: raw) {
             sidebarSide = side

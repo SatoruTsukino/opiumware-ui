@@ -6,7 +6,11 @@ struct SidebarContainerView: View {
     @State private var searchScope: String = "All"
     @State private var libraryQuery: String = ""
     @State private var librarySource: String = "All"
-    @State private var inspectionMode: String = "Dex"
+    @State private var librarySort: String = "Recommended"
+    @State private var showLibraryFilters: Bool = false
+    @State private var filterKeyless: Bool = false
+    @State private var filterUniversal: Bool = false
+    @State private var filterVerified: Bool = false
     @State private var musicTab: String = "Spotify"
 
     var visibleModules: [SidebarModule] {
@@ -26,7 +30,7 @@ struct SidebarContainerView: View {
                 expandedSidebar
             }
         }
-        .frame(width: state.sidebarCollapsed ? 48 : 265)
+        .frame(width: state.sidebarCollapsed ? 48 : 285)
         .animation(state.reduceMotion ? nil : .easeInOut(duration: 0.18), value: state.sidebarCollapsed)
     }
 
@@ -62,7 +66,7 @@ struct SidebarContainerView: View {
                 case .search: searchView
                 case .ai: aiView
                 case .library: libraryView
-                case .inspection: inspectionView
+                case .inspection: InspectionModuleView(state: state, isPopout: false)
                 case .music: musicView
                 case .settings: SettingsModuleView(state: state)
                 }
@@ -324,33 +328,147 @@ struct SidebarContainerView: View {
     }
 
     private var libraryView: some View {
-        VStack(alignment: .leading, spacing: 8) {
-            Text("Script Library").font(.system(size: 13, weight: .semibold))
-            TextField("Search scripts", text: $libraryQuery)
-                .textFieldStyle(.roundedBorder)
-                .font(.system(size: 11.5))
-            Picker("", selection: $librarySource) {
-                Text("All").tag("All")
-                Text("ScriptBlox").tag("ScriptBlox")
-                Text("Rscripts").tag("Rscripts")
+        let scripts: [(name: String, game: String, views: String, tags: [String], source: String, code: String)] = [
+            ("Infinite Yield FE", "Universal Admin", "142.8k", ["Keyless", "Universal", "Verified"], "ScriptBlox", "loadstring(game:HttpGet('https://raw.githubusercontent.com/EdgeIY/infiniteyield/master/source'))()"),
+            ("Dex++ Explorer", "Instance Inspector", "89.4k", ["Keyless", "Universal", "Built-in"], "Rscripts", "-- Dex++ Explorer"),
+            ("SimpleSpy V3", "RemoteEvent Spy", "64.1k", ["Keyless", "Universal", "Verified"], "ScriptBlox", "loadstring(game:HttpGet('https://raw.githubusercontent.com/exxtremestuffs/SimpleSpySource/master/SimpleSpy.lua'))()"),
+            ("BEST KEYLESS INSTA KILL", "[UPD3] Anime Pixel Legends", "26", ["Keyless", "Auto Farm"], "Rscripts", "-- Anime Pixel Legends")
+        ]
+        let filtered = scripts.filter { item in
+            (librarySource == "All" || item.source == librarySource) &&
+            (libraryQuery.isEmpty || item.name.localizedCaseInsensitiveContains(libraryQuery) || item.game.localizedCaseInsensitiveContains(libraryQuery)) &&
+            (!filterKeyless || item.tags.contains("Keyless")) &&
+            (!filterUniversal || item.tags.contains("Universal")) &&
+            (!filterVerified || item.tags.contains("Verified"))
+        }
+
+        return VStack(alignment: .leading, spacing: 8) {
+            HStack {
+                Text("Script Library").font(.system(size: 13, weight: .semibold))
+                Spacer()
+                Text("\(filtered.count) results")
+                    .font(.system(size: 10.5))
+                    .foregroundStyle(.secondary)
             }
-            .pickerStyle(.segmented)
+
+            HStack(spacing: 6) {
+                Image(systemName: "magnifyingglass")
+                    .font(.system(size: 11))
+                    .foregroundStyle(.secondary)
+                TextField("Search scripts", text: $libraryQuery)
+                    .textFieldStyle(.plain)
+                    .font(.system(size: 11.5))
+            }
+            .padding(.horizontal, 9)
+            .padding(.vertical, 6)
+            .background(.black.opacity(0.24))
+            .overlay(RoundedRectangle(cornerRadius: 8).stroke(.white.opacity(0.12), lineWidth: 1))
+            .clipShape(RoundedRectangle(cornerRadius: 8))
+
+            SegmentedPillPicker(
+                options: [("All", "All"), ("ScriptBlox", "ScriptBlox"), ("Rscripts", "Rscripts")],
+                selection: $librarySource,
+                accent: state.accentColor
+            )
+
+            HStack(spacing: 6) {
+                Menu {
+                    Button("Recommended") { librarySort = "Recommended" }
+                    Button("Most Viewed") { librarySort = "Most Viewed" }
+                    Button("Newest") { librarySort = "Newest" }
+                } label: {
+                    HStack(spacing: 4) {
+                        Image(systemName: "sparkles").font(.system(size: 10))
+                        Text(librarySort).font(.system(size: 10.5, weight: .medium))
+                        Image(systemName: "chevron.down").font(.system(size: 8))
+                    }
+                    .padding(.horizontal, 8)
+                    .padding(.vertical, 5)
+                    .background(.white.opacity(0.07))
+                    .clipShape(RoundedRectangle(cornerRadius: 7))
+                }
+                .menuStyle(.borderlessButton)
+
+                Spacer()
+
+                Button {
+                    withAnimation(.easeInOut(duration: 0.15)) { showLibraryFilters.toggle() }
+                } label: {
+                    HStack(spacing: 4) {
+                        Image(systemName: "line.3.horizontal.decrease").font(.system(size: 10))
+                        Text("Filters").font(.system(size: 10.5, weight: .medium))
+                    }
+                    .padding(.horizontal, 8)
+                    .padding(.vertical, 5)
+                    .background(showLibraryFilters ? state.accentColor.opacity(0.28) : .white.opacity(0.07))
+                    .clipShape(RoundedRectangle(cornerRadius: 7))
+                }
+                .buttonStyle(.plain)
+            }
+
+            if showLibraryFilters {
+                HStack(spacing: 5) {
+                    filterChip("Keyless", active: $filterKeyless)
+                    filterChip("Universal", active: $filterUniversal)
+                    filterChip("Verified", active: $filterVerified)
+                }
+            }
 
             ScrollView {
                 VStack(spacing: 8) {
-                    libraryCard(name: "Infinite Yield", subtitle: "Universal Admin · ScriptBlox", code: "loadstring(game:HttpGet('https://raw.githubusercontent.com/EdgeIY/infiniteyield/master/source'))()")
-                    libraryCard(name: "Dex++ Explorer", subtitle: "Instance Inspector · Opiumware", code: "-- Dex++ Explorer")
-                    libraryCard(name: "SimpleSpy V3", subtitle: "RemoteEvent Spy · ScriptBlox", code: "loadstring(game:HttpGet('https://raw.githubusercontent.com/exxtremestuffs/SimpleSpySource/master/SimpleSpy.lua'))()")
+                    ForEach(filtered, id: \.name) { item in
+                        libraryCard(name: item.name, game: item.game, views: item.views, tags: item.tags, code: item.code)
+                    }
                 }
             }
         }
     }
 
-    private func libraryCard(name: String, subtitle: String, code: String) -> some View {
+    private func filterChip(_ title: String, active: Binding<Bool>) -> some View {
+        Button {
+            active.wrappedValue.toggle()
+        } label: {
+            Text(title)
+                .font(.system(size: 10, weight: .medium))
+                .padding(.horizontal, 8)
+                .padding(.vertical, 4)
+                .background(active.wrappedValue ? state.accentColor.opacity(0.32) : .white.opacity(0.06))
+                .overlay(Capsule().stroke(active.wrappedValue ? state.accentColor.opacity(0.6) : .white.opacity(0.1), lineWidth: 1))
+                .clipShape(Capsule())
+                .contentShape(Capsule())
+        }
+        .buttonStyle(.plain)
+    }
+
+    private func libraryCard(name: String, game: String, views: String, tags: [String], code: String) -> some View {
         let pinned = state.isPinnedToQuickMenu(name)
         return VStack(alignment: .leading, spacing: 6) {
-            Text(name).font(.system(size: 11.5, weight: .semibold))
-            Text(subtitle).font(.system(size: 10)).foregroundStyle(.secondary)
+            HStack {
+                Text(name).font(.system(size: 11.5, weight: .semibold)).lineLimit(1)
+                Spacer()
+                HStack(spacing: 3) {
+                    Image(systemName: "eye").font(.system(size: 9.5))
+                    Text(views).font(.system(size: 10))
+                }
+                .foregroundStyle(.secondary)
+            }
+
+            Text(game)
+                .font(.system(size: 10.5))
+                .foregroundStyle(.secondary)
+
+            HStack(spacing: 4) {
+                ForEach(tags, id: \.self) { tag in
+                    Text(tag)
+                        .font(.system(size: 9.5, weight: .medium))
+                        .padding(.horizontal, 6)
+                        .padding(.vertical, 2)
+                        .background(state.accentColor.opacity(0.18))
+                        .foregroundStyle(state.accentColor)
+                        .clipShape(Capsule())
+                }
+            }
+
             HStack(spacing: 6) {
                 Button("Load") {
                     let tab = EditorTab(name: "\(name).luau", path: "hub://\(name)", content: code)
@@ -368,50 +486,11 @@ struct SidebarContainerView: View {
                 .controlSize(.small)
             }
         }
-        .padding(8)
+        .padding(9)
         .frame(maxWidth: .infinity, alignment: .leading)
         .background(.white.opacity(0.05))
+        .overlay(RoundedRectangle(cornerRadius: 10).stroke(.white.opacity(0.1), lineWidth: 1))
         .clipShape(RoundedRectangle(cornerRadius: 10))
-    }
-
-    private var inspectionView: some View {
-        VStack(alignment: .leading, spacing: 8) {
-            Text("Inspection").font(.system(size: 13, weight: .semibold))
-            HStack {
-                Text("Port \(state.executorPort)")
-                    .font(.system(size: 11, design: .monospaced))
-                    .padding(.horizontal, 8)
-                    .padding(.vertical, 5)
-                    .frame(maxWidth: .infinity, alignment: .leading)
-                    .background(.white.opacity(0.06))
-                    .clipShape(RoundedRectangle(cornerRadius: 7))
-                Button("Connect") {
-                    OpiumwareBridge.shared.probePort(state: state)
-                }
-                .buttonStyle(.borderedProminent)
-                .tint(state.accentColor)
-                .controlSize(.small)
-            }
-
-            Picker("", selection: $inspectionMode) {
-                Text("Dex").tag("Dex")
-                Text("Remotes").tag("Remotes")
-                Text("Raknet").tag("Raknet")
-                Text("Watch").tag("Watch")
-            }
-            .pickerStyle(.segmented)
-
-            VStack(spacing: 6) {
-                Image(systemName: "viewfinder")
-                    .font(.system(size: 22))
-                    .foregroundStyle(.secondary)
-                Text(state.isAttached ? "Inspection ready (\(inspectionMode))" : "Connect Inspection to port :\(state.executorPort)")
-                    .font(.system(size: 11))
-                    .foregroundStyle(.secondary)
-                    .multilineTextAlignment(.center)
-            }
-            .frame(maxWidth: .infinity, maxHeight: .infinity)
-        }
     }
 
     private var musicView: some View {
@@ -442,6 +521,125 @@ struct SidebarContainerView: View {
             .background(.white.opacity(0.05))
             .clipShape(RoundedRectangle(cornerRadius: 10))
             Spacer()
+        }
+    }
+}
+
+struct InspectionModuleView: View {
+    @Bindable var state: AppState
+    var isPopout: Bool
+    @State private var inspectionMode: String = "Dex"
+    @State private var pollInterval: String = "2s"
+    @Environment(\.openWindow) private var openWindow
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 9) {
+            HStack {
+                HStack(spacing: 6) {
+                    Image(systemName: "viewfinder")
+                        .font(.system(size: 12))
+                        .foregroundStyle(state.accentColor)
+                    Text("Inspection")
+                        .font(.system(size: 13, weight: .semibold))
+                }
+                Spacer()
+                if !isPopout {
+                    Button {
+                        openWindow(id: "inspection")
+                    } label: {
+                        Image(systemName: "arrow.up.right.square")
+                            .font(.system(size: 12))
+                            .padding(5)
+                            .background(.white.opacity(0.08))
+                            .clipShape(RoundedRectangle(cornerRadius: 6))
+                    }
+                    .buttonStyle(.plain)
+                    .help("Popout Inspection")
+                }
+            }
+
+            HStack(spacing: 6) {
+                HStack(spacing: 6) {
+                    Image(systemName: "server.rack")
+                        .font(.system(size: 10.5))
+                        .foregroundStyle(.secondary)
+                    Text("Port \(String(state.executorPort))")
+                        .font(.system(size: 11, design: .monospaced))
+                    Spacer()
+                }
+                .padding(.horizontal, 9)
+                .padding(.vertical, 6)
+                .background(.white.opacity(0.06))
+                .overlay(RoundedRectangle(cornerRadius: 8).stroke(.white.opacity(0.1), lineWidth: 1))
+                .clipShape(RoundedRectangle(cornerRadius: 8))
+
+                Button {
+                    OpiumwareBridge.shared.probeAllPorts(state: state)
+                } label: {
+                    HStack(spacing: 4) {
+                        Image(systemName: "link").font(.system(size: 10))
+                        Text("Connect").font(.system(size: 11, weight: .semibold))
+                    }
+                    .padding(.horizontal, 10)
+                    .padding(.vertical, 6)
+                    .background(state.accentColor)
+                    .foregroundStyle(.white)
+                    .clipShape(RoundedRectangle(cornerRadius: 8))
+                }
+                .buttonStyle(.plain)
+            }
+
+            HStack {
+                Menu {
+                    Button("Poll: 1s") { pollInterval = "1s" }
+                    Button("Poll: 2s") { pollInterval = "2s" }
+                    Button("Poll: 5s") { pollInterval = "5s" }
+                } label: {
+                    HStack(spacing: 4) {
+                        Image(systemName: "clock.arrow.circlepath").font(.system(size: 10))
+                        Text("Poll: \(pollInterval)").font(.system(size: 10.5))
+                        Image(systemName: "chevron.down").font(.system(size: 8))
+                    }
+                    .padding(.horizontal, 8)
+                    .padding(.vertical, 4)
+                    .background(.white.opacity(0.06))
+                    .clipShape(RoundedRectangle(cornerRadius: 7))
+                }
+                .menuStyle(.borderlessButton)
+
+                Spacer()
+
+                HStack(spacing: 4) {
+                    Image(systemName: state.isAttached ? "checkmark.circle" : "xmark.circle")
+                        .font(.system(size: 10))
+                    Text(state.isAttached ? "Connected" : "Disconnected")
+                        .font(.system(size: 10.5))
+                }
+                .padding(.horizontal, 8)
+                .padding(.vertical, 4)
+                .background((state.isAttached ? Color.green : Color.white).opacity(state.isAttached ? 0.16 : 0.06))
+                .foregroundStyle(state.isAttached ? Color.green : .secondary)
+                .clipShape(RoundedRectangle(cornerRadius: 7))
+            }
+
+            SegmentedPillPicker(
+                options: [("Dex", "Dex"), ("Remotes", "Remotes"), ("Raknet", "Raknet"), ("Watch", "Watch")],
+                selection: $inspectionMode,
+                accent: state.accentColor
+            )
+
+            VStack(spacing: 6) {
+                Image(systemName: "viewfinder")
+                    .font(.system(size: 24))
+                    .foregroundStyle(.secondary)
+                Text(state.isAttached ? "Inspection ready (\(inspectionMode))" : "Connect Inspection to port :\(String(state.executorPort))")
+                    .font(.system(size: 11.5, weight: .medium))
+                Text("Live DataModel, Remotes & RakNet packets")
+                    .font(.system(size: 10.5))
+                    .foregroundStyle(.secondary)
+                    .multilineTextAlignment(.center)
+            }
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
         }
     }
 }

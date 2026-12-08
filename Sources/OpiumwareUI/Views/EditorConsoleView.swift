@@ -2,31 +2,84 @@ import SwiftUI
 
 struct EditorConsoleView: View {
     @Bindable var state: AppState
+    @State private var dragStartSize: Double?
 
     var body: some View {
         if state.threeColumnSplit {
             if state.sidebarSide == .left {
-                HStack(spacing: 8) {
+                HStack(spacing: 0) {
                     GlassCard { editorPane }
-                    GlassCard { consolePane }.frame(width: 280)
+                    horizontalResizeHandle(invert: true)
+                    GlassCard { ConsolePanelView(state: state, isPopout: false) }
+                        .frame(width: CGFloat(state.consoleWidth))
                 }
             } else {
-                HStack(spacing: 8) {
-                    GlassCard { consolePane }.frame(width: 280)
+                HStack(spacing: 0) {
+                    GlassCard { ConsolePanelView(state: state, isPopout: false) }
+                        .frame(width: CGFloat(state.consoleWidth))
+                    horizontalResizeHandle(invert: false)
                     GlassCard { editorPane }
                 }
             }
         } else {
-            VStack(spacing: 8) {
+            VStack(spacing: 0) {
                 GlassCard { editorPane }
-                GlassCard { consolePane }.frame(height: 175)
+                verticalResizeHandle
+                GlassCard { ConsolePanelView(state: state, isPopout: false) }
+                    .frame(height: CGFloat(state.consoleHeight))
             }
         }
     }
 
+    private func horizontalResizeHandle(invert: Bool) -> some View {
+        ZStack {
+            Color.clear
+            Capsule()
+                .fill(.white.opacity(0.18))
+                .frame(width: 3, height: 32)
+        }
+        .frame(width: 8)
+        .contentShape(Rectangle())
+        .onHover { inside in
+            if inside { NSCursor.resizeLeftRight.push() } else { NSCursor.pop() }
+        }
+        .gesture(
+            DragGesture(minimumDistance: 1)
+                .onChanged { value in
+                    if dragStartSize == nil { dragStartSize = state.consoleWidth }
+                    let base = dragStartSize ?? state.consoleWidth
+                    let delta = invert ? -value.translation.width : value.translation.width
+                    state.consoleWidth = max(220, min(520, base + delta))
+                }
+                .onEnded { _ in dragStartSize = nil }
+        )
+    }
+
+    private var verticalResizeHandle: some View {
+        ZStack {
+            Color.clear
+            Capsule()
+                .fill(.white.opacity(0.18))
+                .frame(width: 32, height: 3)
+        }
+        .frame(height: 8)
+        .contentShape(Rectangle())
+        .onHover { inside in
+            if inside { NSCursor.resizeUpDown.push() } else { NSCursor.pop() }
+        }
+        .gesture(
+            DragGesture(minimumDistance: 1)
+                .onChanged { value in
+                    if dragStartSize == nil { dragStartSize = state.consoleHeight }
+                    let base = dragStartSize ?? state.consoleHeight
+                    state.consoleHeight = max(120, min(420, base - value.translation.height))
+                }
+                .onEnded { _ in dragStartSize = nil }
+        )
+    }
+
     private var editorPane: some View {
         VStack(spacing: 0) {
-            // Editor Tabs
             HStack(spacing: 6) {
                 ScrollView(.horizontal, showsIndicators: false) {
                     HStack(spacing: 4) {
@@ -55,6 +108,7 @@ struct EditorConsoleView: View {
                                     .stroke(isActive ? state.accentColor.opacity(0.55) : .white.opacity(0.08), lineWidth: 1)
                             )
                             .clipShape(RoundedRectangle(cornerRadius: 8))
+                            .contentShape(Rectangle())
                             .onTapGesture { state.activeTabID = tab.id }
                         }
                     }
@@ -77,7 +131,6 @@ struct EditorConsoleView: View {
 
             Divider().opacity(0.18)
 
-            // Breadcrumb + Quick Menu Pin
             if let tab = state.activeTab {
                 let pinned = state.isPinnedToQuickMenu(tab.name)
                 HStack {
@@ -105,7 +158,6 @@ struct EditorConsoleView: View {
 
             Divider().opacity(0.12)
 
-            // Syntax-Highlighted Luau Editor
             LuauCodeEditor(
                 text: Binding(
                     get: { state.activeTab?.content ?? "" },
@@ -121,8 +173,14 @@ struct EditorConsoleView: View {
             .frame(maxWidth: .infinity, maxHeight: .infinity)
         }
     }
+}
 
-    private var consolePane: some View {
+struct ConsolePanelView: View {
+    @Bindable var state: AppState
+    var isPopout: Bool
+    @Environment(\.openWindow) private var openWindow
+
+    var body: some View {
         VStack(spacing: 0) {
             HStack(spacing: 6) {
                 ScrollView(.horizontal, showsIndicators: false) {
@@ -140,12 +198,24 @@ struct EditorConsoleView: View {
                                     .background(isActive ? state.accentColor.opacity(0.28) : .clear)
                                     .overlay(RoundedRectangle(cornerRadius: 7).stroke(isActive ? state.accentColor.opacity(0.5) : .clear, lineWidth: 1))
                                     .clipShape(RoundedRectangle(cornerRadius: 7))
+                                    .contentShape(Rectangle())
                             }
                             .buttonStyle(.plain)
                         }
                     }
                 }
                 Spacer()
+                if !isPopout {
+                    Button {
+                        openWindow(id: "console")
+                    } label: {
+                        Image(systemName: "arrow.up.right.square")
+                            .font(.system(size: 11))
+                            .foregroundStyle(.secondary)
+                    }
+                    .buttonStyle(.plain)
+                    .help("Popout Console")
+                }
                 Button {
                     state.consoleEntries.removeAll()
                 } label: {
@@ -197,6 +267,7 @@ struct EditorConsoleView: View {
                             .foregroundStyle(on ? levelColor(lvl) : .secondary)
                             .overlay(RoundedRectangle(cornerRadius: 6).stroke(on ? levelColor(lvl).opacity(0.45) : .clear, lineWidth: 1))
                             .clipShape(RoundedRectangle(cornerRadius: 6))
+                            .contentShape(Rectangle())
                         }
                         .buttonStyle(.plain)
                     }

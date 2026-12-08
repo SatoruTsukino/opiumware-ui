@@ -226,6 +226,7 @@ struct SegmentedPillPicker<Option: Hashable>: View {
                             RoundedRectangle(cornerRadius: 8)
                                 .stroke(active ? .white.opacity(0.28) : .clear, lineWidth: 1)
                         )
+                        .contentShape(Rectangle())
                 }
                 .buttonStyle(.plain)
             }
