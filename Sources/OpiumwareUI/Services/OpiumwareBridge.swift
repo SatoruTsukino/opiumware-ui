@@ -142,4 +142,115 @@ final class OpiumwareBridge {
         }
         return nil
     }
+
+    // MARK: - Live Inspection
+
+    func connectInspection(state: AppState) {
+        let portInt = state.inspectionPort
+        guard let nwPort = NWEndpoint.Port(rawValue: UInt16(clamping: portInt)) else {
+            state.inspectionStatusText = "Invalid port"
+            return
+        }
+        state.inspectionConnecting = true
+        state.inspectionStatusText = "Connecting..."
+
+        let connection = NWConnection(host: "127.0.0.1", port: nwPort, using: .tcp)
+        connection.stateUpdateHandler = { [weak state] connState in
+            let captured = state
+            Task { @MainActor in
+                switch connState {
+                case .ready:
+                    connection.cancel()
+                    guard let captured else { return }
+                    captured.inspectionConnecting = false
+                    captured.inspectionConnected = true
+                    captured.inspectionStatusText = "Connected"
+                    captured.appendLog(.info, "Inspection connected on port :\(portInt)")
+                    self.startInspectionPolling(state: captured)
+                case .failed(let err):
+                    connection.cancel()
+                    captured?.inspectionConnecting = false
+                    captured?.inspectionConnected = false
+                    captured?.inspectionStatusText = "Offline (:\(portInt))"
+                    captured?.appendLog(.error, "Inspection connect failed (:\(portInt)): \(err.localizedDescription)")
+                    captured?.showBanner("Inspection port :\(portInt) offline")
+                default:
+                    break
+                }
+            }
+        }
+        connection.start(queue: .global(qos: .userInitiated))
+    }
+
+    func disconnectInspection(state: AppState) {
+        state.inspectionPollTask?.cancel()
+        state.inspectionPollTask = nil
+        state.inspectionConnected = false
+        state.inspectionConnecting = false
+        state.inspectionStatusText = "Disconnected"
+        state.appendLog(.info, "Inspection disconnected")
+    }
+
+    func startInspectionPolling(state: AppState) {
+        state.inspectionPollTask?.cancel()
+        state.inspectionPollTask = Task { [weak state] in
+            while !Task.isCancelled {
+                guard let state, state.inspectionConnected else { break }
+                self.requestInspectionSnapshot(state: state)
+                self.readInspectionSnapshot(state: state)
+                try? await Task.sleep(for: .seconds(state.inspectionPollSeconds))
+            }
+        }
+    }
+
+    private func requestInspectionSnapshot(state: AppState) {
+        let luau = """
+        pcall(function()
+          if not writefile then return end
+          local hs = game:GetService("HttpService")
+          local function snap(inst, depth)
+            if depth > 2 then return nil end
+            local ch = {}
+            for i, c in ipairs(inst:GetChildren()) do
+              if i > 25 then break end
+              local n = snap(c, depth + 1)
+              if n then table.insert(ch, n) end
+            end
+            return { name = inst.Name, className = inst.ClassName, path = inst:GetFullName(), children = ch }
+          end
+          local roots = {}
+          for _, svc in ipairs({"Workspace", "Players", "ReplicatedStorage", "StarterGui"}) do
+            local s = game:FindFirstChild(svc)
+            if s then table.insert(roots, snap(s, 1)) end
+          end
+          local remotes = {}
+          local rs = game:FindFirstChild("ReplicatedStorage")
+          if rs then
+            for _, d in ipairs(rs:GetDescendants()) do
+              if d:IsA("RemoteEvent") or d:IsA("RemoteFunction") then
+                table.insert(remotes, d:GetFullName() .. " (" .. d.ClassName .. ")")
+                if #remotes >= 40 then break end
+              end
+            end
+          end
+          writefile(".inspection_snapshot.json", hs:JSONEncode({ nodes = roots, remotes = remotes }))
+        end)
+        """
+        send(luau, to: state.inspectionPort, state: state)
+    }
+
+    private func readInspectionSnapshot(state: AppState) {
+        let url = FileManager.default.homeDirectoryForCurrentUser
+            .appendingPathComponent("Opiumware/workspace/.inspection_snapshot.json")
+        guard let data = try? Data(contentsOf: url),
+              let json = try? JSONSerialization.jsonObject(with: data) as? [String: Any] else { return }
+        if let nodesObj = json["nodes"],
+           let nodesData = try? JSONSerialization.data(withJSONObject: nodesObj),
+           let decoded = try? JSONDecoder().decode([InspectionNode].self, from: nodesData) {
+            state.inspectionNodes = decoded
+        }
+        if let remotes = json["remotes"] as? [String] {
+            state.inspectionRemotes = remotes
+        }
+    }
 }

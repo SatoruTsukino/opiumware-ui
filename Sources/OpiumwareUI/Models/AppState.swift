@@ -114,6 +114,14 @@ struct SearchResult: Identifiable {
     let preview: String
 }
 
+struct InspectionNode: Identifiable, Codable {
+    var id: String { path }
+    let name: String
+    let className: String
+    let path: String
+    let children: [InspectionNode]?
+}
+
 struct ConsoleEntry: Identifiable {
     enum Level: String, CaseIterable {
         case log = "Logs"
@@ -196,6 +204,14 @@ final class AppState {
     var executeOnAllConnected: Bool = false
     var clientPopoverOpen: Bool = false
     var searchResults: [SearchResult] = []
+    var inspectionConnected: Bool = false
+    var inspectionConnecting: Bool = false
+    var inspectionPort: Int = 8390
+    var inspectionPollSeconds: Double = 2.0
+    var inspectionNodes: [InspectionNode] = []
+    var inspectionRemotes: [String] = []
+    var inspectionStatusText: String = "Disconnected"
+    var inspectionPollTask: Task<Void, Never>?
     var tabs: [EditorTab] = []
     var activeTabID: UUID?
     var activeConsoleTab: ConsoleTab = .console

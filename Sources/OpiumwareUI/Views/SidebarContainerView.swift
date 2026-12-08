@@ -586,7 +586,7 @@ struct InspectionModuleView: View {
     @Bindable var state: AppState
     var isPopout: Bool
     @State private var inspectionMode: String = "Dex"
-    @State private var pollInterval: String = "2s"
+    @State private var expandedPaths: Set<String> = []
     @Environment(\.openWindow) private var openWindow
 
     var body: some View {
@@ -594,10 +594,10 @@ struct InspectionModuleView: View {
             HStack {
                 HStack(spacing: 6) {
                     Image(systemName: "viewfinder")
-                        .font(.system(size: 12))
+                        .font(.system(size: 13))
                         .foregroundStyle(state.accentColor)
                     Text("Inspection")
-                        .font(.system(size: 13, weight: .semibold))
+                        .font(.system(size: 14, weight: .semibold))
                 }
                 Spacer()
                 if !isPopout {
@@ -616,45 +616,64 @@ struct InspectionModuleView: View {
             }
 
             HStack(spacing: 6) {
-                HStack(spacing: 6) {
-                    Image(systemName: "server.rack")
-                        .font(.system(size: 10.5))
-                        .foregroundStyle(.secondary)
-                    Text("Port \(String(state.executorPort))")
-                        .font(.system(size: 11, design: .monospaced))
-                    Spacer()
+                Menu {
+                    ForEach(8390...8395, id: \.self) { port in
+                        Button("Port \(String(port))") {
+                            state.inspectionPort = port
+                        }
+                    }
+                } label: {
+                    HStack(spacing: 6) {
+                        Image(systemName: "server.rack")
+                            .font(.system(size: 11))
+                            .foregroundStyle(.secondary)
+                        Text("Port \(String(state.inspectionPort))")
+                            .font(.system(size: 12, design: .monospaced))
+                        Spacer()
+                        Image(systemName: "chevron.down")
+                            .font(.system(size: 9))
+                            .foregroundStyle(.secondary)
+                    }
+                    .padding(.horizontal, 9)
+                    .padding(.vertical, 6)
+                    .background(.white.opacity(0.06))
+                    .overlay(RoundedRectangle(cornerRadius: 8).stroke(.white.opacity(0.1), lineWidth: 1))
+                    .clipShape(RoundedRectangle(cornerRadius: 8))
                 }
-                .padding(.horizontal, 9)
-                .padding(.vertical, 6)
-                .background(.white.opacity(0.06))
-                .overlay(RoundedRectangle(cornerRadius: 8).stroke(.white.opacity(0.1), lineWidth: 1))
-                .clipShape(RoundedRectangle(cornerRadius: 8))
+                .menuStyle(.borderlessButton)
 
                 Button {
-                    OpiumwareBridge.shared.probeAllPorts(state: state)
+                    if state.inspectionConnected {
+                        OpiumwareBridge.shared.disconnectInspection(state: state)
+                    } else {
+                        OpiumwareBridge.shared.connectInspection(state: state)
+                    }
                 } label: {
                     HStack(spacing: 4) {
-                        Image(systemName: "link").font(.system(size: 10))
-                        Text("Connect").font(.system(size: 11, weight: .semibold))
+                        Image(systemName: state.inspectionConnected ? "xmark.circle" : "link").font(.system(size: 10.5))
+                        Text(state.inspectionConnecting ? "..." : (state.inspectionConnected ? "Disconnect" : "Connect"))
+                            .font(.system(size: 11.5, weight: .semibold))
                     }
                     .padding(.horizontal, 10)
                     .padding(.vertical, 6)
-                    .background(state.accentColor)
+                    .background(state.inspectionConnected ? Color.red.opacity(0.75) : state.accentColor)
                     .foregroundStyle(.white)
                     .clipShape(RoundedRectangle(cornerRadius: 8))
+                    .contentShape(RoundedRectangle(cornerRadius: 8))
                 }
                 .buttonStyle(.plain)
+                .disabled(state.inspectionConnecting)
             }
 
             HStack {
                 Menu {
-                    Button("Poll: 1s") { pollInterval = "1s" }
-                    Button("Poll: 2s") { pollInterval = "2s" }
-                    Button("Poll: 5s") { pollInterval = "5s" }
+                    Button("Poll: 1s") { state.inspectionPollSeconds = 1.0 }
+                    Button("Poll: 2s") { state.inspectionPollSeconds = 2.0 }
+                    Button("Poll: 5s") { state.inspectionPollSeconds = 5.0 }
                 } label: {
                     HStack(spacing: 4) {
-                        Image(systemName: "clock.arrow.circlepath").font(.system(size: 10))
-                        Text("Poll: \(pollInterval)").font(.system(size: 10.5))
+                        Image(systemName: "clock.arrow.circlepath").font(.system(size: 10.5))
+                        Text("Poll: \(Int(state.inspectionPollSeconds))s").font(.system(size: 11))
                         Image(systemName: "chevron.down").font(.system(size: 8))
                     }
                     .padding(.horizontal, 8)
@@ -667,15 +686,15 @@ struct InspectionModuleView: View {
                 Spacer()
 
                 HStack(spacing: 4) {
-                    Image(systemName: state.isAttached ? "checkmark.circle" : "xmark.circle")
-                        .font(.system(size: 10))
-                    Text(state.isAttached ? "Connected" : "Disconnected")
+                    Image(systemName: state.inspectionConnected ? "checkmark.circle.fill" : "xmark.circle")
                         .font(.system(size: 10.5))
+                    Text(state.inspectionStatusText)
+                        .font(.system(size: 11))
                 }
                 .padding(.horizontal, 8)
                 .padding(.vertical, 4)
-                .background((state.isAttached ? Color.green : Color.white).opacity(state.isAttached ? 0.16 : 0.06))
-                .foregroundStyle(state.isAttached ? Color.green : .secondary)
+                .background((state.inspectionConnected ? Color.green : Color.white).opacity(state.inspectionConnected ? 0.16 : 0.06))
+                .foregroundStyle(state.inspectionConnected ? Color.green : .secondary)
                 .clipShape(RoundedRectangle(cornerRadius: 7))
             }
 
@@ -685,18 +704,91 @@ struct InspectionModuleView: View {
                 accent: state.accentColor
             )
 
-            VStack(spacing: 6) {
-                Image(systemName: "viewfinder")
-                    .font(.system(size: 24))
-                    .foregroundStyle(.secondary)
-                Text(state.isAttached ? "Inspection ready (\(inspectionMode))" : "Connect Inspection to port :\(String(state.executorPort))")
-                    .font(.system(size: 11.5, weight: .medium))
-                Text("Live DataModel, Remotes & RakNet packets")
-                    .font(.system(size: 10.5))
-                    .foregroundStyle(.secondary)
-                    .multilineTextAlignment(.center)
+            if !state.inspectionConnected {
+                VStack(spacing: 6) {
+                    Image(systemName: "viewfinder")
+                        .font(.system(size: 24))
+                        .foregroundStyle(.secondary)
+                    Text("Connect the Inspection tool")
+                        .font(.system(size: 12.5, weight: .semibold))
+                    Text("Click Connect to inspect live DataModel & Remotes on port :\(String(state.executorPort == state.inspectionPort ? state.executorPort : state.inspectionPort))")
+                        .font(.system(size: 11))
+                        .foregroundStyle(.secondary)
+                        .multilineTextAlignment(.center)
+                }
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
+            } else {
+                ScrollView {
+                    VStack(alignment: .leading, spacing: 4) {
+                        if inspectionMode == "Dex" {
+                            if state.inspectionNodes.isEmpty {
+                                Text("Waiting for snapshot from Roblox...")
+                                    .font(.system(size: 11.5))
+                                    .foregroundStyle(.secondary)
+                            } else {
+                                ForEach(state.inspectionNodes) { node in
+                                    inspectionNodeRow(node, depth: 0)
+                                }
+                            }
+                        } else if inspectionMode == "Remotes" {
+                            if state.inspectionRemotes.isEmpty {
+                                Text("No RemoteEvents captured yet")
+                                    .font(.system(size: 11.5))
+                                    .foregroundStyle(.secondary)
+                            } else {
+                                ForEach(state.inspectionRemotes, id: \.self) { remote in
+                                    Text(remote)
+                                        .font(.system(size: 11, design: .monospaced))
+                                        .padding(.vertical, 2)
+                                }
+                            }
+                        } else {
+                            Text("\(inspectionMode) active on port :\(String(state.inspectionPort))")
+                                .font(.system(size: 11.5))
+                                .foregroundStyle(.secondary)
+                        }
+                    }
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                }
             }
-            .frame(maxWidth: .infinity, maxHeight: .infinity)
         }
+    }
+
+    private func inspectionNodeRow(_ node: InspectionNode, depth: Int) -> AnyView {
+        let hasKids = !(node.children?.isEmpty ?? true)
+        let expanded = expandedPaths.contains(node.path)
+        return AnyView(
+            VStack(alignment: .leading, spacing: 2) {
+                Button {
+                    if expanded { expandedPaths.remove(node.path) }
+                    else { expandedPaths.insert(node.path) }
+                } label: {
+                    HStack(spacing: 5) {
+                        if hasKids {
+                            Image(systemName: expanded ? "chevron.down" : "chevron.right")
+                                .font(.system(size: 9))
+                                .foregroundStyle(.secondary)
+                                .frame(width: 10)
+                        } else {
+                            Spacer().frame(width: 10)
+                        }
+                        Text(node.name)
+                            .font(.system(size: 12, weight: .medium))
+                        Text(node.className)
+                            .font(.system(size: 10))
+                            .foregroundStyle(.secondary)
+                    }
+                    .padding(.leading, CGFloat(depth) * 12)
+                    .padding(.vertical, 2)
+                }
+                .buttonStyle(.plain)
+
+                if hasKids && expanded, let children = node.children {
+                    ForEach(children) { child in
+                        inspectionNodeRow(child, depth: depth + 1)
+                    }
+                }
+            }
+        )
     }
 }
