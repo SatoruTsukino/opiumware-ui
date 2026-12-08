@@ -5,13 +5,18 @@ struct ContentView: View {
 
     var body: some View {
         ZStack {
-            FrostedGlassBackground(
-                material: state.appearanceStyle == "Liquid Glass" ? .hudWindow : .underWindowBackground,
-                transparency: state.glassTransparency
-            )
-            .ignoresSafeArea()
+            if state.appearanceStyle == "Liquid Glass" {
+                FrostedGlassBackground(
+                    material: .hudWindow,
+                    transparency: state.glassTransparency
+                )
+                .ignoresSafeArea()
+            } else {
+                Color(red: 0.08, green: 0.08, blue: 0.10)
+                    .ignoresSafeArea()
+            }
 
-            WindowFramePersistence(autosaveName: "OpiumwareCustomUIMainWindow")
+            WindowFramePersistence(autosaveName: "OpiumwareCustomUIMainWindow", streamproof: state.streamproof)
                 .frame(width: 0, height: 0)
 
             VStack(spacing: 8) {
@@ -162,12 +167,22 @@ struct ContentView: View {
                                 .frame(width: 7, height: 7)
                             VStack(alignment: .leading, spacing: 1) {
                                 Text(client.name)
-                                    .font(.system(size: 11.5, weight: .medium))
-                                Text("Port \(String(client.port)) · \(client.isConnected ? "Connected" : "Offline")")
-                                    .font(.system(size: 10, design: .monospaced))
+                                    .font(.system(size: 12, weight: .medium))
+                                Text("Port \(String(client.port))\(client.placeID.map { " · Place \($0)" } ?? "") · \(client.isConnected ? "Connected" : "Offline")")
+                                    .font(.system(size: 10.5, design: .monospaced))
                                     .foregroundStyle(.secondary)
                             }
                             Spacer()
+                            if let pid = client.pid {
+                                Button {
+                                    NSRunningApplication(processIdentifier: pid)?.activate()
+                                } label: {
+                                    Image(systemName: "macwindow")
+                                        .font(.system(size: 11))
+                                }
+                                .buttonStyle(.plain)
+                                .help("Focus Roblox Window")
+                            }
                             Toggle("", isOn: $client.isSelected)
                                 .labelsHidden()
                                 .toggleStyle(.switch)
@@ -233,7 +248,9 @@ struct ContentView: View {
 
                 Divider()
 
-                ForEach(SidebarModule.allCases) { mod in
+                let q = state.commandQuery.trimmingCharacters(in: .whitespacesAndNewlines)
+                let mods = SidebarModule.allCases.filter { q.isEmpty || $0.title.localizedCaseInsensitiveContains(q) }
+                ForEach(mods) { mod in
                     Button {
                         state.activeModule = mod
                         state.sidebarCollapsed = false
@@ -246,6 +263,7 @@ struct ContentView: View {
                         }
                         .padding(.horizontal, 10)
                         .padding(.vertical, 6)
+                        .contentShape(Rectangle())
                     }
                     .buttonStyle(.plain)
                 }

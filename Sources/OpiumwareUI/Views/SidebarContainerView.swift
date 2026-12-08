@@ -39,13 +39,18 @@ struct SidebarContainerView: View {
             if state.sidebarButtonsPosition == .top {
                 collapseButton
             }
-            ScrollView(.vertical, showsIndicators: false) {
-                VStack(spacing: 6) {
-                    ForEach(visibleModules) { mod in
-                        moduleIconButton(mod)
+            GeometryReader { geo in
+                ScrollView(.vertical, showsIndicators: false) {
+                    VStack(spacing: 6) {
+                        Spacer(minLength: 0)
+                        ForEach(visibleModules) { mod in
+                            moduleIconButton(mod)
+                        }
+                        Spacer(minLength: 0)
                     }
+                    .frame(width: geo.size.width)
+                    .frame(minHeight: geo.size.height)
                 }
-                .frame(maxWidth: .infinity)
             }
             if state.sidebarButtonsPosition == .bottom {
                 collapseButton
@@ -86,14 +91,19 @@ struct SidebarContainerView: View {
                 collapseButton
             }
 
-            ScrollView(.horizontal, showsIndicators: false) {
-                HStack(spacing: 4) {
-                    ForEach(visibleModules) { mod in
-                        moduleIconButton(mod)
+            GeometryReader { geo in
+                ScrollView(.horizontal, showsIndicators: false) {
+                    HStack(spacing: 4) {
+                        Spacer(minLength: 0)
+                        ForEach(visibleModules) { mod in
+                            moduleIconButton(mod)
+                        }
+                        Spacer(minLength: 0)
                     }
+                    .frame(minWidth: geo.size.width, minHeight: geo.size.height)
                 }
-                .frame(minWidth: state.sidebarCollapsed ? 0 : 196, alignment: .center)
             }
+            .frame(height: 28)
 
             if state.sidebarSide == .left {
                 collapseButton
@@ -144,28 +154,28 @@ struct SidebarContainerView: View {
         VStack(alignment: .leading, spacing: 8) {
             HStack {
                 Text("Explorer")
-                    .font(.system(size: 13, weight: .semibold))
+                    .font(.system(size: 14, weight: .semibold))
                 Spacer()
                 Button {
                     state.reloadWorkspace()
                 } label: {
                     Image(systemName: "arrow.clockwise")
-                        .font(.system(size: 11))
+                        .font(.system(size: 12))
                 }
                 .buttonStyle(.plain)
                 Button {
                     state.addNewTab()
                 } label: {
                     Image(systemName: "doc.badge.plus")
-                        .font(.system(size: 11))
+                        .font(.system(size: 12))
                 }
                 .buttonStyle(.plain)
             }
 
             ScrollView {
-                VStack(alignment: .leading, spacing: 2) {
+                VStack(alignment: .leading, spacing: 3) {
                     Text("~/Opiumware")
-                        .font(.system(size: 10.5, design: .monospaced))
+                        .font(.system(size: 11.5, design: .monospaced))
                         .foregroundStyle(.secondary)
                         .padding(.bottom, 3)
 
@@ -242,10 +252,10 @@ struct SidebarContainerView: View {
                                 Spacer().frame(width: 10)
                             }
                             Image(systemName: node.isDirectory ? "folder.fill" : "doc.text")
-                                .font(.system(size: 11))
+                                .font(.system(size: 12))
                                 .foregroundStyle(node.isDirectory ? state.accentColor : .secondary)
                             Text(node.name)
-                                .font(.system(size: 11.5))
+                                .font(.system(size: 12.5))
                                 .lineLimit(1)
                         }
                         .frame(maxWidth: .infinity, alignment: .leading)
@@ -283,20 +293,67 @@ struct SidebarContainerView: View {
     private var searchView: some View {
         VStack(alignment: .leading, spacing: 8) {
             HStack {
-                Text("Search").font(.system(size: 13, weight: .semibold))
+                Text("Search").font(.system(size: 14, weight: .semibold))
                 Spacer()
                 Text("⌘⇧F").font(.system(size: 11)).foregroundStyle(.secondary)
             }
             TextField("Search workspace", text: $searchQuery)
                 .textFieldStyle(.roundedBorder)
-                .font(.system(size: 11.5))
-            Picker("", selection: $searchScope) {
-                Text("All").tag("All")
-                Text("Files").tag("Files")
-                Text("Text").tag("Text")
+                .font(.system(size: 12))
+                .onChange(of: searchQuery) { _, newVal in
+                    state.performWorkspaceSearch(query: newVal, scope: searchScope)
+                }
+            SegmentedPillPicker(
+                options: [("All", "All"), ("Files", "Files"), ("Text", "Text")],
+                selection: $searchScope,
+                accent: state.accentColor
+            )
+            .onChange(of: searchScope) { _, newScope in
+                state.performWorkspaceSearch(query: searchQuery, scope: newScope)
             }
-            .pickerStyle(.segmented)
-            Spacer()
+
+            ScrollView {
+                LazyVStack(alignment: .leading, spacing: 6) {
+                    if searchQuery.isEmpty {
+                        Text("Type to search files & scripts in ~/Opiumware")
+                            .font(.system(size: 11.5))
+                            .foregroundStyle(.secondary)
+                    } else if state.searchResults.isEmpty {
+                        Text("No matches for \"\(searchQuery)\"")
+                            .font(.system(size: 11.5))
+                            .foregroundStyle(.secondary)
+                    } else {
+                        ForEach(state.searchResults) { res in
+                            Button {
+                                state.openFile(res.url)
+                            } label: {
+                                VStack(alignment: .leading, spacing: 2) {
+                                    HStack {
+                                        Text(res.name)
+                                            .font(.system(size: 12, weight: .semibold))
+                                        Spacer()
+                                        if let line = res.line {
+                                            Text("L\(line)")
+                                                .font(.system(size: 10, design: .monospaced))
+                                                .foregroundStyle(state.accentColor)
+                                        }
+                                    }
+                                    Text(res.preview)
+                                        .font(.system(size: 10.5, design: .monospaced))
+                                        .foregroundStyle(.secondary)
+                                        .lineLimit(1)
+                                }
+                                .padding(7)
+                                .frame(maxWidth: .infinity, alignment: .leading)
+                                .background(.white.opacity(0.05))
+                                .clipShape(RoundedRectangle(cornerRadius: 8))
+                                .contentShape(Rectangle())
+                            }
+                            .buttonStyle(.plain)
+                        }
+                    }
+                }
+            }
         }
     }
 

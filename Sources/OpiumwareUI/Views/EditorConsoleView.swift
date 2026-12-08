@@ -168,7 +168,9 @@ struct EditorConsoleView: View {
                     }
                 ),
                 fontSize: state.editorFontSize,
-                accentHex: state.accentHex
+                accentHex: state.accentHex,
+                showMinimap: state.showMinimap,
+                smoothScrolling: state.smoothScrolling
             )
             .frame(maxWidth: .infinity, maxHeight: .infinity)
         }

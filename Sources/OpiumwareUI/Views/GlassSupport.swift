@@ -22,6 +22,7 @@ struct FrostedGlassBackground: NSViewRepresentable {
 
 struct WindowFramePersistence: NSViewRepresentable {
     let autosaveName: String
+    var streamproof: Bool = true
 
     func makeNSView(context: Context) -> NSView {
         let view = NSView()
@@ -32,6 +33,7 @@ struct WindowFramePersistence: NSViewRepresentable {
             window.isOpaque = false
             window.backgroundColor = .clear
             window.isMovableByWindowBackground = true
+            window.sharingType = streamproof ? .none : .readOnly
             window.styleMask.insert(.fullSizeContentView)
             window.standardWindowButton(.closeButton)?.isHidden = true
             window.standardWindowButton(.miniaturizeButton)?.isHidden = true
@@ -41,7 +43,11 @@ struct WindowFramePersistence: NSViewRepresentable {
         return view
     }
 
-    func updateNSView(_ nsView: NSView, context: Context) {}
+    func updateNSView(_ nsView: NSView, context: Context) {
+        DispatchQueue.main.async {
+            nsView.window?.sharingType = streamproof ? .none : .readOnly
+        }
+    }
 }
 
 struct InlineTrafficLights: View {

@@ -9,10 +9,13 @@ final class MenuBarController: NSObject {
 
     func setup(state: AppState) {
         self.state = state
-        let item = NSStatusBar.system.statusItem(withLength: NSStatusItem.squareLength)
+        let item = NSStatusBar.system.statusItem(withLength: 26)
+        item.autosaveName = "com.satorutsukino.opiumware-ui.menubar"
+        item.isVisible = true
         if let button = item.button {
             button.image = Self.loadMenuBarIcon()
             button.imagePosition = .imageOnly
+            button.imageScaling = .scaleProportionallyUpOrDown
             button.toolTip = "Opiumware Quick Menu"
             button.action = #selector(togglePopover(_:))
             button.target = self
@@ -44,9 +47,11 @@ final class MenuBarController: NSObject {
         ]
         for url in candidates.compactMap({ $0 }) {
             if let img = NSImage(contentsOf: url) {
-                let target = NSImage(size: NSSize(width: 18, height: 18))
+                let target = NSImage(size: NSSize(width: 22, height: 22))
                 target.lockFocus()
-                img.draw(in: NSRect(x: 0, y: 0, width: 18, height: 18), from: .zero, operation: .sourceOver, fraction: 1.0)
+                // Crop slight transparent margin around OpiumwareLogo.png so icon fills menubar cleanly
+                let inset = NSRect(x: img.size.width * 0.1, y: img.size.height * 0.1, width: img.size.width * 0.8, height: img.size.height * 0.8)
+                img.draw(in: NSRect(x: 0, y: 0, width: 22, height: 22), from: inset, operation: .sourceOver, fraction: 1.0)
                 target.unlockFocus()
                 target.isTemplate = false
                 return target

@@ -5,6 +5,8 @@ struct LuauCodeEditor: NSViewRepresentable {
     @Binding var text: String
     var fontSize: Int
     var accentHex: String
+    var showMinimap: Bool = false
+    var smoothScrolling: Bool = true
 
     func makeCoordinator() -> Coordinator {
         Coordinator(self)
@@ -17,7 +19,7 @@ struct LuauCodeEditor: NSViewRepresentable {
         webView.setValue(false, forKey: "drawsBackground")
         webView.navigationDelegate = context.coordinator
         context.coordinator.webView = webView
-        webView.loadHTMLString(Self.htmlTemplate(fontSize: fontSize, accentHex: accentHex), baseURL: nil)
+        webView.loadHTMLString(Self.htmlTemplate(fontSize: fontSize, accentHex: accentHex, showMinimap: showMinimap, smoothScrolling: smoothScrolling), baseURL: nil)
         return webView
     }
 
@@ -31,6 +33,7 @@ struct LuauCodeEditor: NSViewRepresentable {
         webView.evaluateJavaScript("window.setFontSize(\(fontSize));", completionHandler: nil)
         let accentEsc = Self.jsString(accentHex)
         webView.evaluateJavaScript("window.setAccentColor(\(accentEsc));", completionHandler: nil)
+        webView.evaluateJavaScript("window.setEditorPrefs(\(showMinimap), \(smoothScrolling));", completionHandler: nil)
     }
 
     private static func jsString(_ s: String) -> String {
@@ -69,7 +72,7 @@ struct LuauCodeEditor: NSViewRepresentable {
         }
     }
 
-    private static func htmlTemplate(fontSize: Int, accentHex: String) -> String {
+    private static func htmlTemplate(fontSize: Int, accentHex: String, showMinimap: Bool, smoothScrolling: Bool) -> String {
         """
         <!DOCTYPE html>
         <html>
@@ -131,6 +134,20 @@ struct LuauCodeEditor: NSViewRepresentable {
             caret-color: \(accentHex);
             overflow: hidden;
           }
+          .minimap {
+            display: none;
+            width: 72px;
+            padding: 6px;
+            border-left: 1px solid rgba(255,255,255,0.08);
+            font-size: 3.5px;
+            line-height: 1.3;
+            color: rgba(255,255,255,0.45);
+            white-space: pre;
+            overflow: hidden;
+            user-select: none;
+            pointer-events: none;
+          }
+          .minimap.on { display: block; }
           .kw { color: #c084fc; font-weight: 500; }
           .fn { color: #60a5fa; }
           .str { color: #f59e0b; }
@@ -145,11 +162,14 @@ struct LuauCodeEditor: NSViewRepresentable {
               <pre id="hi"></pre>
               <textarea id="ta" spellcheck="false" autocomplete="off" autocorrect="off" autocapitalize="off"></textarea>
             </div>
+            <div class="minimap" id="minimap"></div>
           </div>
           <script>
             const ta = document.getElementById('ta');
             const hi = document.getElementById('hi');
             const gutter = document.getElementById('gutter');
+            const minimap = document.getElementById('minimap');
+            const wrap = document.getElementById('wrap');
 
             function esc(s) {
               return s.replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;');
@@ -172,6 +192,7 @@ struct LuauCodeEditor: NSViewRepresentable {
             function render() {
               const val = ta.value;
               hi.innerHTML = highlight(val);
+              minimap.textContent = val;
               const lines = val.split('\\n').length;
               let g = '';
               for (let i = 1; i <= lines; i++) g += i + (i < lines ? '\\n' : '');
@@ -216,7 +237,12 @@ struct LuauCodeEditor: NSViewRepresentable {
               document.documentElement.style.setProperty('--scroll-thumb-hover', `rgba(${r},${g},${b},0.58)`);
               ta.style.caretColor = '#' + m[1];
             };
+            window.setEditorPrefs = (showMap, smooth) => {
+              minimap.classList.toggle('on', !!showMap);
+              wrap.style.scrollBehavior = smooth ? 'smooth' : 'auto';
+            };
             window.setAccentColor('\(accentHex)');
+            window.setEditorPrefs(\(showMinimap), \(smoothScrolling));
             render();
           </script>
         </body>

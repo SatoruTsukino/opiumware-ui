@@ -78,6 +78,24 @@ final class OpiumwareBridge {
     }
 
     func probeAllPorts(state: AppState) {
+        let robloxApps = NSWorkspace.shared.runningApplications.filter {
+            ($0.localizedName ?? "").localizedCaseInsensitiveContains("Roblox")
+        }
+        let placeID = Self.latestPlaceIDFromLogs()
+        let discovered: [ExecutorClient] = (8390...8395).enumerated().map { idx, p in
+            let pid = idx < robloxApps.count ? robloxApps[idx].processIdentifier : nil
+            let existing = state.clients.first(where: { $0.port == p })
+            return ExecutorClient(
+                port: p,
+                name: pid != nil ? "RobloxPlayer (\(pid!))" : "Client #\(idx + 1)",
+                pid: pid,
+                placeID: pid != nil ? placeID : nil,
+                isConnected: existing?.isConnected ?? false,
+                isSelected: existing?.isSelected ?? (p == 8390)
+            )
+        }
+        state.clients = discovered
+
         for portInt in 8390...8399 {
             guard let nwPort = NWEndpoint.Port(rawValue: UInt16(portInt)) else { continue }
             let connection = NWConnection(host: "127.0.0.1", port: nwPort, using: .tcp)
@@ -89,7 +107,7 @@ final class OpiumwareBridge {
                         if let idx = captured?.clients.firstIndex(where: { $0.port == portInt }) {
                             captured?.clients[idx].isConnected = true
                         } else {
-                            captured?.clients.append(ExecutorClient(port: portInt, name: "RobloxPlayer #\(portInt - 8389)", isConnected: true, isSelected: true))
+                            captured?.clients.append(ExecutorClient(port: portInt, name: "Client :\(portInt)", pid: nil, placeID: placeID, isConnected: true, isSelected: true))
                         }
                         captured?.isAttached = true
                         connection.cancel()
@@ -108,5 +126,20 @@ final class OpiumwareBridge {
             }
             connection.start(queue: .global(qos: .utility))
         }
+    }
+
+    private static func latestPlaceIDFromLogs() -> String? {
+        let logsDir = FileManager.default.homeDirectoryForCurrentUser.appendingPathComponent("Library/Logs/Roblox")
+        guard let files = try? FileManager.default.contentsOfDirectory(at: logsDir, includingPropertiesForKeys: [.contentModificationDateKey], options: [.skipsHiddenFiles]) else { return nil }
+        guard let latest = files.filter({ $0.pathExtension.lowercased() == "log" }).max(by: {
+            let d1 = (try? $0.resourceValues(forKeys: [.contentModificationDateKey]).contentModificationDate) ?? .distantPast
+            let d2 = (try? $1.resourceValues(forKeys: [.contentModificationDateKey]).contentModificationDate) ?? .distantPast
+            return d1 < d2
+        }),
+        let text = try? String(contentsOf: latest, encoding: .utf8) else { return nil }
+        if let range = text.range(of: #"place (\d+)"#, options: [.regularExpression, .backwards]) {
+            return String(text[range]).replacingOccurrences(of: "place ", with: "")
+        }
+        return nil
     }
 }

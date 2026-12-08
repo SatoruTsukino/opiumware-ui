@@ -100,8 +100,18 @@ struct ExecutorClient: Identifiable, Equatable {
     var id: Int { port }
     let port: Int
     var name: String
+    var pid: Int32?
+    var placeID: String?
     var isConnected: Bool
     var isSelected: Bool
+}
+
+struct SearchResult: Identifiable {
+    let id = UUID()
+    let url: URL
+    let name: String
+    let line: Int?
+    let preview: String
 }
 
 struct ConsoleEntry: Identifiable {
@@ -141,7 +151,7 @@ final class AppState {
 
     // Editor Settings
     var editorEngine: String = "Automatic"
-    var editorFontSize: Int = 14
+    var editorFontSize: Int = 15
     var editorFontFamily: String = "SF Mono"
     var showMinimap: Bool = false
     var smoothScrolling: Bool = true
@@ -149,13 +159,13 @@ final class AppState {
     var luauIntellisense: Bool = true
     var reduceMotion: Bool = true
 
-    // Execution Settings
-    var streamproof: Bool = true
-    var enableRaknet: Bool = false
-    var redirectErrors: Bool = true
-    var fpsCapEnabled: Bool = false
-    var fpsCapTarget: Int = 60
-    var uncapFPS: Bool = true
+    // Execution Settings (synced with ~/Opiumware/settings.json)
+    var streamproof: Bool = true { didSet { syncOpiumwareSettings() } }
+    var enableRaknet: Bool = false { didSet { syncOpiumwareSettings() } }
+    var redirectErrors: Bool = true { didSet { syncOpiumwareSettings() } }
+    var fpsCapEnabled: Bool = false { didSet { syncOpiumwareSettings() } }
+    var fpsCapTarget: Int = 60 { didSet { syncOpiumwareSettings() } }
+    var uncapFPS: Bool = false { didSet { syncOpiumwareSettings() } }
     var executorPort: Int = 8390
 
     // AI Assistant & MCP Settings
@@ -182,11 +192,10 @@ final class AppState {
     var commandQuery: String = ""
     var attachedClientName: String = "RobloxPlayer"
     var isAttached: Bool = true
-    var clients: [ExecutorClient] = (8390...8395).map {
-        ExecutorClient(port: $0, name: "RobloxPlayer #\($0 - 8389)", isConnected: $0 == 8390, isSelected: $0 == 8390)
-    }
+    var clients: [ExecutorClient] = []
     var executeOnAllConnected: Bool = false
     var clientPopoverOpen: Bool = false
+    var searchResults: [SearchResult] = []
     var tabs: [EditorTab] = []
     var activeTabID: UUID?
     var activeConsoleTab: ConsoleTab = .console
@@ -253,10 +262,72 @@ final class AppState {
             ]
         }
 
+        loadOpiumwareSettings()
         reloadWorkspace()
         restoreInitialTabs()
         appendLog(.info, "Initialized Opiumware Custom UI (Port \(executorPort))")
         startRobloxLogTail()
+    }
+
+    private func opiumwareSettingsURL() -> URL {
+        FileManager.default.homeDirectoryForCurrentUser.appendingPathComponent("Opiumware/settings.json")
+    }
+
+    private var isLoadingSettings = false
+
+    func loadOpiumwareSettings() {
+        isLoadingSettings = true
+        defer { isLoadingSettings = false }
+        guard let data = try? Data(contentsOf: opiumwareSettingsURL()),
+              let json = try? JSONSerialization.jsonObject(with: data) as? [String: Any] else { return }
+        if let v = json["streamproof"] as? Bool { streamproof = v }
+        if let v = json["raknet"] as? Bool { enableRaknet = v }
+        if let v = json["redirecterrors"] as? Bool { redirectErrors = v }
+        if let v = json["uncapfps"] as? Bool { uncapFPS = v }
+        if let v = json["fpsCap"] as? Int { fpsCapTarget = v }
+    }
+
+    func syncOpiumwareSettings() {
+        guard !isLoadingSettings else { return }
+        let dict: [String: Any] = [
+            "fpsCap": fpsCapTarget,
+            "raknet": enableRaknet,
+            "redirecterrors": redirectErrors,
+            "streamproof": streamproof,
+            "uncapfps": uncapFPS
+        ]
+        if let data = try? JSONSerialization.data(withJSONObject: dict, options: [.prettyPrinted, .sortedKeys]) {
+            try? data.write(to: opiumwareSettingsURL())
+        }
+    }
+
+    func performWorkspaceSearch(query: String, scope: String) {
+        let q = query.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !q.isEmpty else { searchResults = []; return }
+        var results: [SearchResult] = []
+        func walk(_ nodes: [WorkspaceNode]) {
+            for node in nodes {
+                if node.isDirectory {
+                    walk(node.children)
+                } else {
+                    if scope != "Text", node.name.localizedCaseInsensitiveContains(q) {
+                        results.append(SearchResult(url: node.url, name: node.name, line: nil, preview: node.url.path))
+                    }
+                    if scope != "Files",
+                       let content = try? String(contentsOf: node.url, encoding: .utf8) {
+                        for (idx, line) in content.components(separatedBy: .newlines).enumerated() {
+                            if line.localizedCaseInsensitiveContains(q) {
+                                results.append(SearchResult(url: node.url, name: node.name, line: idx + 1, preview: line.trimmingCharacters(in: .whitespaces)))
+                                if results.count >= 60 { return }
+                            }
+                        }
+                    }
+                }
+                if results.count >= 60 { return }
+            }
+        }
+        walk(workspaceTree)
+        searchResults = results
     }
 
     private func save(_ key: String, _ value: Any) {
