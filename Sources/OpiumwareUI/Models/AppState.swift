@@ -210,6 +210,10 @@ final class AppState {
     var inspectionPollSeconds: Double = 2.0
     var inspectionNodes: [InspectionNode] = []
     var inspectionRemotes: [String] = []
+    var inspectionPackets: [String] = []
+    var inspectionWatches: [String] = []
+    var selectedInspectionNode: InspectionNode?
+    var inspectionProperties: [(String, String)] = []
     var inspectionStatusText: String = "Disconnected"
     var inspectionPollTask: Task<Void, Never>?
     var tabs: [EditorTab] = []

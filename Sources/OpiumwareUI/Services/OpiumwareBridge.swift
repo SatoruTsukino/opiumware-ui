@@ -306,6 +306,8 @@ final class OpiumwareBridge {
                 guard let state, state.inspectionConnected else { break }
                 await fetchInspectionChildren(nodeID: nil, state: state)
                 await fetchInspectionEvents(target: "remotes", state: state)
+                await fetchInspectionEvents(target: "raknet", state: state)
+                await fetchInspectionEvents(target: "watches", state: state)
                 try? await Task.sleep(for: .seconds(state.inspectionPollSeconds))
             }
         }
@@ -341,12 +343,89 @@ final class OpiumwareBridge {
                 "limit": 40
             ])
             let rows = (res["Events"] as? [[String: Any]]) ?? []
-            state.inspectionRemotes = rows.map { row in
+            let formatted = rows.map { row in
                 let name = (row["Name"] as? String) ?? (row["Path"] as? String) ?? "Event"
                 let kind = (row["ClassName"] as? String) ?? (row["Type"] as? String) ?? target
-                return "\(name) (\(kind))"
+                let args = (row["Args"] as? String) ?? (row["Summary"] as? String) ?? ""
+                return args.isEmpty ? "\(name) (\(kind))" : "\(name) (\(kind)) · \(args)"
             }
+            if target == "remotes" { state.inspectionRemotes = formatted }
+            else if target == "raknet" { state.inspectionPackets = formatted }
+            else if target == "watches" { state.inspectionWatches = formatted }
         } catch {}
+    }
+
+    func inspectNode(_ node: InspectionNode, state: AppState) {
+        state.selectedInspectionNode = node
+        Task {
+            do {
+                let res = try await mcp.callTool(name: "inspection", arguments: [
+                    "operation": "inspect",
+                    "node": node.path
+                ])
+                var props: [(String, String)] = [
+                    ("Name", node.name),
+                    ("ClassName", node.className)
+                ]
+                if let pDict = res["Properties"] as? [String: Any] {
+                    for (k, v) in pDict.sorted(by: { $0.key < $1.key }).prefix(20) {
+                        props.append((k, "\(v)"))
+                    }
+                }
+                if let aDict = res["Attributes"] as? [String: Any] {
+                    for (k, v) in aDict.sorted(by: { $0.key < $1.key }).prefix(10) {
+                        props.append(("@\(k)", "\(v)"))
+                    }
+                }
+                state.inspectionProperties = props
+            } catch {
+                state.inspectionProperties = [("Name", node.name), ("ClassName", node.className)]
+            }
+        }
+    }
+
+    func searchInspection(query: String, state: AppState) {
+        let q = query.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !q.isEmpty else {
+            Task { await fetchInspectionChildren(nodeID: nil, state: state) }
+            return
+        }
+        Task {
+            do {
+                let res = try await mcp.callTool(name: "inspection", arguments: [
+                    "operation": "search",
+                    "query": q,
+                    "limit": 40
+                ])
+                let rawList = (res["Results"] as? [[String: Any]]) ?? (res["Nodes"] as? [[String: Any]]) ?? (res["Children"] as? [[String: Any]]) ?? []
+                state.inspectionNodes = rawList.compactMap { item in
+                    guard let name = item["Name"] as? String else { return nil }
+                    let cls = (item["ClassName"] as? String) ?? "Instance"
+                    let id = (item["Id"] as? String) ?? (item["Node"] as? String) ?? name
+                    return InspectionNode(name: name, className: cls, path: id, children: nil)
+                }
+            } catch {}
+        }
+    }
+
+    func decompileNode(_ node: InspectionNode, state: AppState) {
+        Task {
+            do {
+                let res = try await mcp.callTool(name: "inspection", arguments: [
+                    "operation": "script",
+                    "node": node.path,
+                    "view": "decompiled",
+                    "limit": 8000
+                ])
+                let src = (res["Source"] as? String) ?? (res["text"] as? String) ?? "-- No decompiled source returned"
+                let tab = EditorTab(name: "\(node.name).luau", path: "inspect://\(node.path)", content: src)
+                state.tabs.append(tab)
+                state.activeTabID = tab.id
+                state.showBanner("Decompiled \(node.name)")
+            } catch {
+                state.appendLog(.error, "Decompile failed: \(error.localizedDescription)")
+            }
+        }
     }
 
     func setCapture(target: String, enabled: Bool, state: AppState) {

@@ -154,28 +154,28 @@ struct SidebarContainerView: View {
         VStack(alignment: .leading, spacing: 8) {
             HStack {
                 Text("Explorer")
-                    .font(.system(size: 14, weight: .semibold))
+                    .font(.system(size: 13, weight: .semibold))
                 Spacer()
                 Button {
                     state.reloadWorkspace()
                 } label: {
                     Image(systemName: "arrow.clockwise")
-                        .font(.system(size: 12))
+                        .font(.system(size: 11))
                 }
                 .buttonStyle(.plain)
                 Button {
                     state.addNewTab()
                 } label: {
                     Image(systemName: "doc.badge.plus")
-                        .font(.system(size: 12))
+                        .font(.system(size: 11))
                 }
                 .buttonStyle(.plain)
             }
 
             ScrollView {
-                VStack(alignment: .leading, spacing: 3) {
+                VStack(alignment: .leading, spacing: 2) {
                     Text("~/Opiumware")
-                        .font(.system(size: 11.5, design: .monospaced))
+                        .font(.system(size: 10.5, design: .monospaced))
                         .foregroundStyle(.secondary)
                         .padding(.bottom, 3)
 
@@ -252,10 +252,10 @@ struct SidebarContainerView: View {
                                 Spacer().frame(width: 10)
                             }
                             Image(systemName: node.isDirectory ? "folder.fill" : "doc.text")
-                                .font(.system(size: 12))
+                                .font(.system(size: 11))
                                 .foregroundStyle(node.isDirectory ? state.accentColor : .secondary)
                             Text(node.name)
-                                .font(.system(size: 12.5))
+                                .font(.system(size: 11.5))
                                 .lineLimit(1)
                         }
                         .frame(maxWidth: .infinity, alignment: .leading)
@@ -586,6 +586,7 @@ struct InspectionModuleView: View {
     @Bindable var state: AppState
     var isPopout: Bool
     @State private var inspectionMode: String = "Dex"
+    @State private var inspectionQuery: String = ""
     @State private var expandedPaths: Set<String> = []
     @State private var captureRemotes: Bool = false
     @State private var captureRaknet: Bool = false
@@ -720,6 +721,25 @@ struct InspectionModuleView: View {
                 }
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
             } else {
+                if inspectionMode == "Dex" {
+                    HStack(spacing: 6) {
+                        Image(systemName: "magnifyingglass")
+                            .font(.system(size: 10.5))
+                            .foregroundStyle(.secondary)
+                        TextField("Search instances...", text: $inspectionQuery)
+                            .textFieldStyle(.plain)
+                            .font(.system(size: 11))
+                            .onSubmit {
+                                OpiumwareBridge.shared.searchInspection(query: inspectionQuery, state: state)
+                            }
+                    }
+                    .padding(.horizontal, 8)
+                    .padding(.vertical, 5)
+                    .background(.black.opacity(0.22))
+                    .overlay(RoundedRectangle(cornerRadius: 8).stroke(.white.opacity(0.1), lineWidth: 1))
+                    .clipShape(RoundedRectangle(cornerRadius: 8))
+                }
+
                 ScrollView {
                     VStack(alignment: .leading, spacing: 4) {
                         if inspectionMode == "Dex" {
@@ -736,48 +756,103 @@ struct InspectionModuleView: View {
                                     inspectionNodeRow(node, depth: 0)
                                 }
                             }
-                        } else if inspectionMode == "Remotes" || inspectionMode == "Raknet" {
-                            let target = inspectionMode == "Remotes" ? "remotes" : "raknet"
-                            SlidingToggle(
-                                title: "Capture \(inspectionMode)",
-                                isOn: inspectionMode == "Remotes" ? $captureRemotes : $captureRaknet,
-                                accent: state.accentColor
-                            )
-                            .onChange(of: captureRemotes) { _, on in
-                                OpiumwareBridge.shared.setCapture(target: "remotes", enabled: on, state: state)
-                            }
-                            .onChange(of: captureRaknet) { _, on in
-                                OpiumwareBridge.shared.setCapture(target: "raknet", enabled: on, state: state)
-                            }
+                        } else if inspectionMode == "Remotes" {
+                            SlidingToggle(title: "Capture Remotes", isOn: $captureRemotes, accent: state.accentColor)
+                                .onChange(of: captureRemotes) { _, on in
+                                    OpiumwareBridge.shared.setCapture(target: "remotes", enabled: on, state: state)
+                                }
                             if state.inspectionRemotes.isEmpty {
-                                Text("No \(inspectionMode) events captured yet")
-                                    .font(.system(size: 11.5))
+                                Text("No RemoteEvents captured yet")
+                                    .font(.system(size: 11))
                                     .foregroundStyle(.secondary)
                             } else {
                                 ForEach(state.inspectionRemotes, id: \.self) { remote in
                                     Text(remote)
-                                        .font(.system(size: 11, design: .monospaced))
+                                        .font(.system(size: 10.5, design: .monospaced))
+                                        .padding(.vertical, 2)
+                                }
+                            }
+                        } else if inspectionMode == "Raknet" {
+                            SlidingToggle(title: "Capture Raknet", isOn: $captureRaknet, accent: state.accentColor)
+                                .onChange(of: captureRaknet) { _, on in
+                                    OpiumwareBridge.shared.setCapture(target: "raknet", enabled: on, state: state)
+                                }
+                            if state.inspectionPackets.isEmpty {
+                                Text("No RakNet packets captured yet")
+                                    .font(.system(size: 11))
+                                    .foregroundStyle(.secondary)
+                            } else {
+                                ForEach(state.inspectionPackets, id: \.self) { pkt in
+                                    Text(pkt)
+                                        .font(.system(size: 10.5, design: .monospaced))
                                         .padding(.vertical, 2)
                                 }
                             }
                         } else {
-                            Text("\(inspectionMode) active on port :\(String(state.inspectionPort))")
-                                .font(.system(size: 11.5))
-                                .foregroundStyle(.secondary)
+                            if state.inspectionWatches.isEmpty {
+                                Text("No watched properties")
+                                    .font(.system(size: 11))
+                                    .foregroundStyle(.secondary)
+                            } else {
+                                ForEach(state.inspectionWatches, id: \.self) { w in
+                                    Text(w)
+                                        .font(.system(size: 10.5, design: .monospaced))
+                                        .padding(.vertical, 2)
+                                }
+                            }
                         }
                     }
                     .frame(maxWidth: .infinity, alignment: .leading)
+                }
+
+                if inspectionMode == "Dex", let sel = state.selectedInspectionNode {
+                    Divider().opacity(0.2)
+                    VStack(alignment: .leading, spacing: 5) {
+                        HStack {
+                            Text(sel.name)
+                                .font(.system(size: 11.5, weight: .semibold))
+                            Spacer()
+                            if sel.className.contains("Script") {
+                                Button("Decompile") {
+                                    OpiumwareBridge.shared.decompileNode(sel, state: state)
+                                }
+                                .buttonStyle(.borderedProminent)
+                                .tint(state.accentColor)
+                                .controlSize(.mini)
+                            }
+                        }
+                        ScrollView {
+                            VStack(alignment: .leading, spacing: 3) {
+                                ForEach(state.inspectionProperties, id: \.0) { k, v in
+                                    HStack {
+                                        Text(k)
+                                            .font(.system(size: 10, weight: .medium))
+                                            .foregroundStyle(.secondary)
+                                        Spacer()
+                                        Text(v)
+                                            .font(.system(size: 10, design: .monospaced))
+                                            .lineLimit(1)
+                                    }
+                                }
+                            }
+                        }
+                        .frame(maxHeight: 115)
+                    }
+                    .padding(8)
+                    .background(.white.opacity(0.04))
+                    .clipShape(RoundedRectangle(cornerRadius: 8))
                 }
             }
         }
     }
 
     private func inspectionNodeRow(_ node: InspectionNode, depth: Int) -> AnyView {
-        let hasKids = !(node.children?.isEmpty ?? false)
         let expanded = expandedPaths.contains(node.path)
+        let isSelected = state.selectedInspectionNode?.path == node.path
         return AnyView(
             VStack(alignment: .leading, spacing: 2) {
                 Button {
+                    OpiumwareBridge.shared.inspectNode(node, state: state)
                     if expanded {
                         expandedPaths.remove(node.path)
                     } else {
@@ -793,17 +868,22 @@ struct InspectionModuleView: View {
                             .foregroundStyle(.secondary)
                             .frame(width: 10)
                         Text(node.name)
-                            .font(.system(size: 12, weight: .medium))
+                            .font(.system(size: 11.5, weight: .medium))
                         Text(node.className)
-                            .font(.system(size: 10))
+                            .font(.system(size: 9.5))
                             .foregroundStyle(.secondary)
+                        Spacer()
                     }
                     .padding(.leading, CGFloat(depth) * 12)
-                    .padding(.vertical, 2)
+                    .padding(.vertical, 3)
+                    .padding(.horizontal, 4)
+                    .background(isSelected ? state.accentColor.opacity(0.22) : .clear)
+                    .clipShape(RoundedRectangle(cornerRadius: 5))
+                    .contentShape(Rectangle())
                 }
                 .buttonStyle(.plain)
 
-                if hasKids && expanded, let children = node.children {
+                if expanded, let children = node.children {
                     ForEach(children) { child in
                         inspectionNodeRow(child, depth: depth + 1)
                     }
