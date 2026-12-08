@@ -44,15 +44,19 @@ final class OpiumwareBridge {
                     let prefixed = "OpiumwareScript " + source
                     let rawData = Data(prefixed.utf8)
                     let payload = ((try? (rawData as NSData).compressed(using: .zlib)) as Data?) ?? rawData
-                    connection.send(content: payload, completion: .contentProcessed { sendErr in
+                    connection.send(content: payload, contentContext: .finalMessage, isComplete: true, completion: .contentProcessed { sendErr in
                         Task { @MainActor in
                             if let sendErr {
                                 capturedState?.appendLog(.error, "Send error (:\(port)): \(sendErr.localizedDescription)")
+                                connection.cancel()
                             } else {
                                 capturedState?.appendLog(.info, "Executed script (\(payload.count) B) on 127.0.0.1:\(port)")
                                 capturedState?.showBanner("Executed on :\(port)")
+                                // Give server a moment to read FIN before closing
+                                DispatchQueue.global().asyncAfter(deadline: .now() + 0.15) {
+                                    connection.cancel()
+                                }
                             }
-                            connection.cancel()
                         }
                     })
                 case .failed(let err):
@@ -198,11 +202,34 @@ final class OpiumwareBridge {
         state.inspectionPollTask = Task { [weak state] in
             while !Task.isCancelled {
                 guard let state, state.inspectionConnected else { break }
-                self.requestInspectionSnapshot(state: state)
-                self.readInspectionSnapshot(state: state)
+                if Self.isRobloxOnHomeMenu() {
+                    state.inspectionStatusText = "In Menu (join game)"
+                } else {
+                    state.inspectionStatusText = "Connected"
+                    self.requestInspectionSnapshot(state: state)
+                    self.readInspectionSnapshot(state: state)
+                }
                 try? await Task.sleep(for: .seconds(state.inspectionPollSeconds))
             }
         }
+    }
+
+    private static func isRobloxOnHomeMenu() -> Bool {
+        let logsDir = FileManager.default.homeDirectoryForCurrentUser.appendingPathComponent("Library/Logs/Roblox")
+        guard let files = try? FileManager.default.contentsOfDirectory(at: logsDir, includingPropertiesForKeys: [.contentModificationDateKey], options: [.skipsHiddenFiles]),
+              let latest = files.filter({ $0.pathExtension.lowercased() == "log" }).max(by: {
+                  let d1 = (try? $0.resourceValues(forKeys: [.contentModificationDateKey]).contentModificationDate) ?? .distantPast
+                  let d2 = (try? $1.resourceValues(forKeys: [.contentModificationDateKey]).contentModificationDate) ?? .distantPast
+                  return d1 < d2
+              }),
+              let text = try? String(contentsOf: latest, encoding: .utf8) else { return false }
+        let lastApp = text.range(of: "stage:LuaApp", options: .backwards)?.lowerBound
+        let lastJoin = text.range(of: "Joining game", options: .backwards)?.lowerBound
+        if let lastApp {
+            if let lastJoin { return lastApp > lastJoin }
+            return true
+        }
+        return false
     }
 
     private func requestInspectionSnapshot(state: AppState) {

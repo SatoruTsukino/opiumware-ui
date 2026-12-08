@@ -721,7 +721,11 @@ struct InspectionModuleView: View {
                 ScrollView {
                     VStack(alignment: .leading, spacing: 4) {
                         if inspectionMode == "Dex" {
-                            if state.inspectionNodes.isEmpty {
+                            if state.inspectionStatusText.contains("In Menu") {
+                                Text("Roblox is on Home Menu — join a game to inspect.")
+                                    .font(.system(size: 11.5))
+                                    .foregroundStyle(.secondary)
+                            } else if state.inspectionNodes.isEmpty {
                                 Text("Waiting for snapshot from Roblox...")
                                     .font(.system(size: 11.5))
                                     .foregroundStyle(.secondary)
