@@ -1,0 +1,201 @@
+import SwiftUI
+import WebKit
+
+struct LuauCodeEditor: NSViewRepresentable {
+    @Binding var text: String
+    var fontSize: Int
+    var accentHex: String
+
+    func makeCoordinator() -> Coordinator {
+        Coordinator(self)
+    }
+
+    func makeNSView(context: Context) -> WKWebView {
+        let config = WKWebViewConfiguration()
+        config.userContentController.add(context.coordinator, name: "editorChanged")
+        let webView = WKWebView(frame: .zero, configuration: config)
+        webView.setValue(false, forKey: "drawsBackground")
+        webView.navigationDelegate = context.coordinator
+        context.coordinator.webView = webView
+        webView.loadHTMLString(Self.htmlTemplate(fontSize: fontSize, accentHex: accentHex), baseURL: nil)
+        return webView
+    }
+
+    func updateNSView(_ webView: WKWebView, context: Context) {
+        context.coordinator.parent = self
+        if context.coordinator.isLoaded && context.coordinator.lastKnownText != text {
+            context.coordinator.lastKnownText = text
+            let escaped = Self.jsString(text)
+            webView.evaluateJavaScript("window.setEditorText(\(escaped));", completionHandler: nil)
+        }
+        webView.evaluateJavaScript("window.setFontSize(\(fontSize));", completionHandler: nil)
+    }
+
+    private static func jsString(_ s: String) -> String {
+        guard let data = try? JSONSerialization.data(withJSONObject: [s]),
+              let json = String(data: data, encoding: .utf8),
+              json.count >= 2 else { return "\"\"" }
+        return String(json.dropFirst().dropLast())
+    }
+
+    final class Coordinator: NSObject, WKScriptMessageHandler, WKNavigationDelegate {
+        var parent: LuauCodeEditor
+        weak var webView: WKWebView?
+        var isLoaded = false
+        var lastKnownText = ""
+
+        init(_ parent: LuauCodeEditor) {
+            self.parent = parent
+            self.lastKnownText = parent.text
+        }
+
+        func webView(_ webView: WKWebView, didFinish navigation: WKNavigation!) {
+            isLoaded = true
+            let escaped = LuauCodeEditor.jsString(parent.text)
+            lastKnownText = parent.text
+            webView.evaluateJavaScript("window.setEditorText(\(escaped));", completionHandler: nil)
+        }
+
+        func userContentController(_ userContentController: WKUserContentController, didReceive message: WKScriptMessage) {
+            guard message.name == "editorChanged", let body = message.body as? String else { return }
+            if body != lastKnownText {
+                lastKnownText = body
+                DispatchQueue.main.async {
+                    self.parent.text = body
+                }
+            }
+        }
+    }
+
+    private static func htmlTemplate(fontSize: Int, accentHex: String) -> String {
+        """
+        <!DOCTYPE html>
+        <html>
+        <head>
+        <meta charset="utf-8">
+        <style>
+          * { box-sizing: border-box; margin: 0; padding: 0; }
+          html, body {
+            width: 100%; height: 100%; overflow: hidden;
+            background: transparent;
+            color: #e4e4e7;
+            font-family: "SF Mono", ui-monospace, Menlo, monospace;
+          }
+          .wrap {
+            display: flex; width: 100%; height: 100%; overflow: auto;
+            padding: 8px 0;
+          }
+          .gutter {
+            user-select: none; text-align: right;
+            padding: 0 12px 0 12px;
+            color: rgba(255,255,255,0.32);
+            font-size: \(fontSize)px;
+            line-height: 1.5;
+            min-width: 42px;
+          }
+          .code-wrap {
+            position: relative; flex: 1; min-height: 100%;
+          }
+          pre, textarea {
+            font-family: "SF Mono", ui-monospace, Menlo, monospace;
+            font-size: \(fontSize)px;
+            line-height: 1.5;
+            tab-size: 2;
+            white-space: pre;
+            padding: 0 14px 20px 0;
+            border: none; outline: none; background: transparent;
+            width: 100%; min-height: 100%;
+          }
+          pre {
+            pointer-events: none;
+            margin: 0;
+            color: #e4e4e7;
+          }
+          textarea {
+            position: absolute; inset: 0;
+            resize: none;
+            color: transparent;
+            caret-color: \(accentHex);
+            overflow: hidden;
+          }
+          .kw { color: #c084fc; font-weight: 500; }
+          .fn { color: #60a5fa; }
+          .str { color: #f59e0b; }
+          .cm { color: #71717a; font-style: italic; }
+          .num { color: #4ade80; }
+        </style>
+        </head>
+        <body>
+          <div class="wrap" id="wrap">
+            <div class="gutter" id="gutter">1</div>
+            <div class="code-wrap">
+              <pre id="hi"></pre>
+              <textarea id="ta" spellcheck="false" autocomplete="off" autocorrect="off" autocapitalize="off"></textarea>
+            </div>
+          </div>
+          <script>
+            const ta = document.getElementById('ta');
+            const hi = document.getElementById('hi');
+            const gutter = document.getElementById('gutter');
+
+            function esc(s) {
+              return s.replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;');
+            }
+
+            function highlight(src) {
+              const tokens = [];
+              let out = esc(src);
+              // Comments & strings first via placeholders
+              out = out.replace(/(--[^\\n]*)/g, m => { tokens.push('<span class="cm">'+m+'</span>'); return '\\u0001'+(tokens.length-1)+'\\u0002'; });
+              out = out.replace(/(&quot;[^&\\n]*?&quot;|"[^"\\n]*?"|'[^'\\n]*?')/g, m => { tokens.push('<span class="str">'+m+'</span>'); return '\\u0001'+(tokens.length-1)+'\\u0002'; });
+              out = out.replace(/\\b(local|function|if|then|else|elseif|end|for|in|do|while|repeat|until|return|break|and|or|not|true|false|nil)\\b/g, '<span class="kw">$1</span>');
+              out = out.replace(/\\b(game|workspace|script|Enum|task|math|string|table|print|warn|pcall|xpcall|pairs|ipairs|GetService|FindFirstChild|WaitForChild|IsA|GetChildren)\\b/g, '<span class="fn">$1</span>');
+              out = out.replace(/\\b(\\d+(?:\\.\\d+)?)\\b/g, '<span class="num">$1</span>');
+              out = out.replace(/\\u0001(\\d+)\\u0002/g, (_, i) => tokens[Number(i)]);
+              return out + '\\n';
+            }
+
+            function render() {
+              const val = ta.value;
+              hi.innerHTML = highlight(val);
+              const lines = val.split('\\n').length;
+              let g = '';
+              for (let i = 1; i <= lines; i++) g += i + (i < lines ? '\\n' : '');
+              gutter.textContent = g;
+              ta.style.height = hi.scrollHeight + 'px';
+            }
+
+            ta.addEventListener('input', () => {
+              render();
+              if (window.webkit?.messageHandlers?.editorChanged) {
+                window.webkit.messageHandlers.editorChanged.postMessage(ta.value);
+              }
+            });
+
+            ta.addEventListener('keydown', (e) => {
+              if (e.key === 'Tab') {
+                e.preventDefault();
+                const s = ta.selectionStart, end = ta.selectionEnd;
+                ta.value = ta.value.substring(0, s) + '  ' + ta.value.substring(end);
+                ta.selectionStart = ta.selectionEnd = s + 2;
+                ta.dispatchEvent(new Event('input'));
+              }
+            });
+
+            window.setEditorText = (text) => {
+              ta.value = text || '';
+              render();
+            };
+            window.setFontSize = (sz) => {
+              ta.style.fontSize = sz + 'px';
+              hi.style.fontSize = sz + 'px';
+              gutter.style.fontSize = sz + 'px';
+              render();
+            };
+            render();
+          </script>
+        </body>
+        </html>
+        """
+    }
+}

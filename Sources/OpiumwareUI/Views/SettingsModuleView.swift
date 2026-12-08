@@ -19,7 +19,7 @@ struct SettingsModuleView: View {
 
                 settingsHeader("Layout & Sidebar")
                 settingsCard {
-                    SlidingToggle(title: "3-Column Split", isOn: $state.threeColumnSplit, accent: state.accentColor)
+                    SlidingToggle(icon: "rectangle.split.3x1", title: "3-Column Split", isOn: $state.threeColumnSplit, accent: state.accentColor)
 
                     Text("Sidebar Side (Console flips opposite)")
                         .font(.system(size: 10.5))
@@ -147,19 +147,19 @@ struct SettingsModuleView: View {
 
                     Stepper("Font Size: \(state.editorFontSize) pt", value: $state.editorFontSize, in: 10...24)
                         .font(.system(size: 11.5, weight: .medium))
-                    SlidingToggle(title: "Show Minimap", isOn: $state.showMinimap, accent: state.accentColor)
-                    SlidingToggle(title: "Smooth Scrolling", subtitle: "Animate editor scrolling", isOn: $state.smoothScrolling, accent: state.accentColor)
-                    SlidingToggle(title: "Luau LSP", subtitle: "Analyze workspace for problems", isOn: $state.luauLSP, accent: state.accentColor)
-                    SlidingToggle(title: "Luau Intellisense", subtitle: "Show code suggestions", isOn: $state.luauIntellisense, accent: state.accentColor)
-                    SlidingToggle(title: "Reduce Motion", subtitle: "Disable animations", isOn: $state.reduceMotion, accent: state.accentColor)
+                    SlidingToggle(icon: "map", title: "Show Minimap", isOn: $state.showMinimap, accent: state.accentColor)
+                    SlidingToggle(icon: "arrow.up.arrow.down", title: "Smooth Scrolling", subtitle: "Animate editor scrolling", isOn: $state.smoothScrolling, accent: state.accentColor)
+                    SlidingToggle(icon: "checkmark.seal", title: "Luau LSP", subtitle: "Analyze workspace for problems", isOn: $state.luauLSP, accent: state.accentColor)
+                    SlidingToggle(icon: "sparkles", title: "Luau Intellisense", subtitle: "Show code suggestions", isOn: $state.luauIntellisense, accent: state.accentColor)
+                    SlidingToggle(icon: "figure.walk", title: "Reduce Motion", subtitle: "Disable animations", isOn: $state.reduceMotion, accent: state.accentColor)
                 }
 
                 settingsHeader("Execution")
                 settingsCard {
-                    SlidingToggle(title: "Streamproof", subtitle: "Hide executor drawings", isOn: $state.streamproof, accent: state.accentColor)
-                    SlidingToggle(title: "Enable Raknet", subtitle: "Enable the Raknet library", isOn: $state.enableRaknet, accent: state.accentColor)
-                    SlidingToggle(title: "Redirect Errors", subtitle: "Redirect script errors to rconsole", isOn: $state.redirectErrors, accent: state.accentColor)
-                    SlidingToggle(title: "FPS Cap (\(state.fpsCapTarget) FPS)", subtitle: "Set scheduler FPS target", isOn: $state.fpsCapEnabled, accent: state.accentColor)
+                    SlidingToggle(icon: "eye.slash", title: "Streamproof", subtitle: "Hide executor drawings", isOn: $state.streamproof, accent: state.accentColor)
+                    SlidingToggle(icon: "globe", title: "Enable Raknet", subtitle: "Enable the Raknet library", isOn: $state.enableRaknet, accent: state.accentColor)
+                    SlidingToggle(icon: "exclamationmark.arrow.circlepath", title: "Redirect Errors", subtitle: "Redirect script errors to rconsole", isOn: $state.redirectErrors, accent: state.accentColor)
+                    SlidingToggle(icon: "gauge.with.dots.needle.67percent", title: "FPS Cap (\(state.fpsCapTarget) FPS)", subtitle: "Set scheduler FPS target", isOn: $state.fpsCapEnabled, accent: state.accentColor)
                     HStack {
                         Text("Executor Port")
                             .font(.system(size: 11.5, weight: .medium))
@@ -189,19 +189,19 @@ struct SettingsModuleView: View {
                         .textFieldStyle(.roundedBorder)
                         .font(.system(size: 11))
 
-                    SlidingToggle(title: "MCP Server", subtitle: "Connect MCP clients to Opiumware", isOn: $state.mcpServerEnabled, accent: state.accentColor)
-                    SlidingToggle(title: "Include Open File", isOn: $state.includeOpenFile, accent: state.accentColor)
-                    SlidingToggle(title: "Include Workspace", isOn: $state.includeWorkspace, accent: state.accentColor)
-                    SlidingToggle(title: "Inspection tools", isOn: $state.inspectionTools, accent: state.accentColor)
-                    SlidingToggle(title: "Roblox logs", isOn: $state.robloxLogs, accent: state.accentColor)
-                    SlidingToggle(title: "Workspace tools", isOn: $state.workspaceTools, accent: state.accentColor)
-                    SlidingToggle(title: "Skip execution prompts", isOn: $state.skipExecutionPrompts, accent: state.accentColor)
-                    SlidingToggle(title: "Web search", isOn: $state.webSearchEnabled, accent: state.accentColor)
+                    SlidingToggle(icon: "point.3.connected.trianglepath.dotted", title: "MCP Server", subtitle: "Connect MCP clients to Opiumware", isOn: $state.mcpServerEnabled, accent: state.accentColor)
+                    SlidingToggle(icon: "doc.text.magnifyingglass", title: "Include Open File", isOn: $state.includeOpenFile, accent: state.accentColor)
+                    SlidingToggle(icon: "folder.badge.gearshape", title: "Include Workspace", isOn: $state.includeWorkspace, accent: state.accentColor)
+                    SlidingToggle(icon: "viewfinder", title: "Inspection tools", isOn: $state.inspectionTools, accent: state.accentColor)
+                    SlidingToggle(icon: "terminal", title: "Roblox logs", isOn: $state.robloxLogs, accent: state.accentColor)
+                    SlidingToggle(icon: "folder", title: "Workspace tools", isOn: $state.workspaceTools, accent: state.accentColor)
+                    SlidingToggle(icon: "bolt.fill", title: "Skip execution prompts", isOn: $state.skipExecutionPrompts, accent: state.accentColor)
+                    SlidingToggle(icon: "globe", title: "Web search", isOn: $state.webSearchEnabled, accent: state.accentColor)
                 }
 
                 settingsHeader("Global Chat")
                 settingsCard {
-                    SlidingToggle(title: "Enable Global Chat", subtitle: "Enable the chat service", isOn: $state.globalChatEnabled, accent: state.accentColor)
+                    SlidingToggle(icon: "bubble.left.and.bubble.right", title: "Enable Global Chat", subtitle: "Enable the chat service", isOn: $state.globalChatEnabled, accent: state.accentColor)
                 }
             }
             .padding(2)

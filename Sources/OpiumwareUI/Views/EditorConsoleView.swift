@@ -8,18 +8,18 @@ struct EditorConsoleView: View {
             if state.sidebarSide == .left {
                 HStack(spacing: 8) {
                     GlassCard { editorPane }
-                    GlassCard { consolePane }.frame(width: 275)
+                    GlassCard { consolePane }.frame(width: 280)
                 }
             } else {
                 HStack(spacing: 8) {
-                    GlassCard { consolePane }.frame(width: 275)
+                    GlassCard { consolePane }.frame(width: 280)
                     GlassCard { editorPane }
                 }
             }
         } else {
             VStack(spacing: 8) {
                 GlassCard { editorPane }
-                GlassCard { consolePane }.frame(height: 170)
+                GlassCard { consolePane }.frame(height: 175)
             }
         }
     }
@@ -52,7 +52,7 @@ struct EditorConsoleView: View {
                             .background(isActive ? state.accentColor.opacity(0.24) : .white.opacity(0.04))
                             .overlay(
                                 RoundedRectangle(cornerRadius: 8)
-                                    .stroke(isActive ? state.accentColor.opacity(0.5) : .white.opacity(0.08), lineWidth: 1)
+                                    .stroke(isActive ? state.accentColor.opacity(0.55) : .white.opacity(0.08), lineWidth: 1)
                             )
                             .clipShape(RoundedRectangle(cornerRadius: 8))
                             .onTapGesture { state.activeTabID = tab.id }
@@ -67,7 +67,7 @@ struct EditorConsoleView: View {
                         .font(.system(size: 11, weight: .semibold))
                         .frame(width: 26, height: 26)
                         .background(.white.opacity(0.08))
-                        .overlay(RoundedRectangle(cornerRadius: 7).stroke(.white.opacity(0.12), lineWidth: 1))
+                        .overlay(RoundedRectangle(cornerRadius: 7).stroke(.white.opacity(0.14), lineWidth: 1))
                         .clipShape(RoundedRectangle(cornerRadius: 7))
                 }
                 .buttonStyle(.plain)
@@ -105,35 +105,20 @@ struct EditorConsoleView: View {
 
             Divider().opacity(0.12)
 
-            // Code Editor w/ Line Number Gutter
-            HStack(alignment: .top, spacing: 0) {
-                let lineCount = max(1, (state.activeTab?.content ?? "").components(separatedBy: "\n").count)
-                VStack(alignment: .trailing, spacing: 0) {
-                    ForEach(1...lineCount, id: \.self) { n in
-                        Text("\(n)")
-                            .font(.system(size: CGFloat(state.editorFontSize) - 1, design: .monospaced))
-                            .foregroundStyle(.secondary.opacity(0.55))
-                            .frame(height: CGFloat(state.editorFontSize) * 1.38)
-                    }
-                }
-                .padding(.top, 10)
-                .padding(.leading, 10)
-                .padding(.trailing, 8)
-
-                TextEditor(text: Binding(
+            // Syntax-Highlighted Luau Editor
+            LuauCodeEditor(
+                text: Binding(
                     get: { state.activeTab?.content ?? "" },
                     set: { newValue in
                         guard var tab = state.activeTab else { return }
                         tab.content = newValue
                         state.activeTab = tab
                     }
-                ))
-                .font(.system(size: CGFloat(state.editorFontSize), design: .monospaced))
-                .scrollContentBackground(.hidden)
-                .padding(.top, 6)
-                .padding(.trailing, 6)
-                .frame(maxWidth: .infinity, maxHeight: .infinity)
-            }
+                ),
+                fontSize: state.editorFontSize,
+                accentHex: state.accentHex
+            )
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
         }
     }
 
@@ -152,7 +137,7 @@ struct EditorConsoleView: View {
                                     .padding(.horizontal, 8)
                                     .padding(.vertical, 4)
                                     .background(isActive ? state.accentColor.opacity(0.28) : .clear)
-                                    .overlay(RoundedRectangle(cornerRadius: 7).stroke(isActive ? state.accentColor.opacity(0.45) : .clear, lineWidth: 1))
+                                    .overlay(RoundedRectangle(cornerRadius: 7).stroke(isActive ? state.accentColor.opacity(0.5) : .clear, lineWidth: 1))
                                     .clipShape(RoundedRectangle(cornerRadius: 7))
                             }
                             .buttonStyle(.plain)
@@ -186,7 +171,7 @@ struct EditorConsoleView: View {
                 }
                 .padding(.horizontal, 8)
                 .padding(.vertical, 5)
-                .background(.black.opacity(0.2))
+                .background(.black.opacity(0.24))
                 .overlay(RoundedRectangle(cornerRadius: 8).stroke(.white.opacity(0.1), lineWidth: 1))
                 .clipShape(RoundedRectangle(cornerRadius: 8))
 
@@ -197,15 +182,19 @@ struct EditorConsoleView: View {
                             if on { state.enabledLogLevels.remove(lvl) }
                             else { state.enabledLogLevels.insert(lvl) }
                         } label: {
-                            Text(lvl.rawValue)
-                                .font(.system(size: 9.5, weight: .semibold))
-                                .padding(.horizontal, 7)
-                                .padding(.vertical, 3)
-                                .frame(maxWidth: .infinity)
-                                .background(on ? levelColor(lvl).opacity(0.25) : .white.opacity(0.05))
-                                .foregroundStyle(on ? levelColor(lvl) : .secondary)
-                                .overlay(Capsule().stroke(on ? levelColor(lvl).opacity(0.45) : .clear, lineWidth: 1))
-                                .clipShape(Capsule())
+                            HStack(spacing: 3) {
+                                Image(systemName: on ? "checkmark.square.fill" : "square")
+                                    .font(.system(size: 9))
+                                Text(lvl.rawValue)
+                                    .font(.system(size: 9.5, weight: .semibold))
+                            }
+                            .padding(.horizontal, 5)
+                            .padding(.vertical, 3)
+                            .frame(maxWidth: .infinity)
+                            .background(on ? levelColor(lvl).opacity(0.22) : .white.opacity(0.05))
+                            .foregroundStyle(on ? levelColor(lvl) : .secondary)
+                            .overlay(RoundedRectangle(cornerRadius: 6).stroke(on ? levelColor(lvl).opacity(0.45) : .clear, lineWidth: 1))
+                            .clipShape(RoundedRectangle(cornerRadius: 6))
                         }
                         .buttonStyle(.plain)
                     }
@@ -216,22 +205,45 @@ struct EditorConsoleView: View {
 
             Divider().opacity(0.12)
 
-            ScrollView {
-                LazyVStack(alignment: .leading, spacing: 4) {
-                    ForEach(filteredLogs) { entry in
-                        HStack(alignment: .top, spacing: 6) {
-                            Text(entry.timestamp)
-                                .foregroundStyle(.secondary)
-                            Text("[\(entry.level.rawValue)]")
-                                .foregroundStyle(levelColor(entry.level))
-                            Text(entry.message)
-                                .textSelection(.enabled)
+            ScrollViewReader { proxy in
+                ZStack(alignment: .bottomTrailing) {
+                    ScrollView {
+                        LazyVStack(alignment: .leading, spacing: 5) {
+                            ForEach(filteredLogs) { entry in
+                                HStack(alignment: .top, spacing: 6) {
+                                    Circle()
+                                        .fill(levelColor(entry.level))
+                                        .frame(width: 5, height: 5)
+                                        .padding(.top, 5)
+                                    Text(entry.timestamp)
+                                        .foregroundStyle(.secondary)
+                                    Text(entry.message)
+                                        .textSelection(.enabled)
+                                }
+                                .font(.system(size: 10.5, design: .monospaced))
+                                .frame(maxWidth: .infinity, alignment: .leading)
+                                .id(entry.id)
+                            }
                         }
-                        .font(.system(size: 10.5, design: .monospaced))
-                        .frame(maxWidth: .infinity, alignment: .leading)
+                        .padding(10)
+                    }
+
+                    if let last = filteredLogs.last {
+                        Button {
+                            withAnimation { proxy.scrollTo(last.id, anchor: .bottom) }
+                        } label: {
+                            Image(systemName: "arrow.down")
+                                .font(.system(size: 10, weight: .bold))
+                                .foregroundStyle(.white)
+                                .frame(width: 24, height: 24)
+                                .background(state.accentColor)
+                                .clipShape(Circle())
+                                .shadow(radius: 4)
+                        }
+                        .buttonStyle(.plain)
+                        .padding(10)
                     }
                 }
-                .padding(10)
             }
         }
     }

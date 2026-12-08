@@ -16,7 +16,7 @@ struct FrostedGlassBackground: NSViewRepresentable {
 
     func updateNSView(_ nsView: NSVisualEffectView, context: Context) {
         nsView.material = material
-        nsView.alphaValue = CGFloat(max(0.28, min(0.95, transparency + 0.35)))
+        nsView.alphaValue = CGFloat(max(0.28, min(0.95, transparency + 0.38)))
     }
 }
 
@@ -59,7 +59,23 @@ struct InlineTrafficLights: View {
                 NSApp.keyWindow?.zoom(nil)
             }
         }
-        .padding(.horizontal, 6)
+        .padding(.horizontal, 10)
+        .padding(.vertical, 8)
+        .background(
+            Capsule()
+                .fill(Color(red: 0.12, green: 0.11, blue: 0.15).opacity(0.55))
+        )
+        .overlay(
+            Capsule()
+                .stroke(
+                    LinearGradient(
+                        colors: [.white.opacity(0.24), .white.opacity(0.06)],
+                        startPoint: .top,
+                        endPoint: .bottom
+                    ),
+                    lineWidth: 1
+                )
+        )
         .onHover { hovering = $0 }
     }
 
@@ -68,7 +84,7 @@ struct InlineTrafficLights: View {
             ZStack {
                 Circle()
                     .fill(color)
-                    .frame(width: 12, height: 12)
+                    .frame(width: 11.5, height: 11.5)
                 if hovering {
                     Image(systemName: symbol)
                         .font(.system(size: 7, weight: .bold))
@@ -82,14 +98,14 @@ struct InlineTrafficLights: View {
 
 struct GlassCard<Content: View>: View {
     var cornerRadius: CGFloat = 14
-    var tintOpacity: Double = 0.36
+    var tintOpacity: Double = 0.56
     @ViewBuilder var content: () -> Content
 
     var body: some View {
         content()
             .background(
                 RoundedRectangle(cornerRadius: cornerRadius)
-                    .fill(Color(red: 0.12, green: 0.11, blue: 0.15).opacity(tintOpacity))
+                    .fill(Color(red: 0.11, green: 0.10, blue: 0.14).opacity(tintOpacity))
             )
             .overlay(
                 RoundedRectangle(cornerRadius: cornerRadius)
@@ -106,7 +122,35 @@ struct GlassCard<Content: View>: View {
     }
 }
 
+struct FrostedPill<Content: View>: View {
+    var tint: Color = Color(red: 0.12, green: 0.11, blue: 0.15)
+    var tintOpacity: Double = 0.58
+    var borderTint: Color = .white
+    @ViewBuilder var content: () -> Content
+
+    var body: some View {
+        content()
+            .background(
+                Capsule()
+                    .fill(tint.opacity(tintOpacity))
+            )
+            .overlay(
+                Capsule()
+                    .stroke(
+                        LinearGradient(
+                            colors: [borderTint.opacity(0.28), borderTint.opacity(0.08)],
+                            startPoint: .top,
+                            endPoint: .bottom
+                        ),
+                        lineWidth: 1
+                    )
+            )
+            .clipShape(Capsule())
+    }
+}
+
 struct SlidingToggle: View {
+    var icon: String? = nil
     let title: String
     var subtitle: String? = nil
     @Binding var isOn: Bool
@@ -114,6 +158,12 @@ struct SlidingToggle: View {
 
     var body: some View {
         HStack(spacing: 8) {
+            if let icon {
+                Image(systemName: icon)
+                    .font(.system(size: 12))
+                    .foregroundStyle(accent)
+                    .frame(width: 18)
+            }
             VStack(alignment: .leading, spacing: 1) {
                 Text(title)
                     .font(.system(size: 11.5, weight: .medium))
@@ -135,12 +185,12 @@ struct SlidingToggle: View {
                         .frame(width: 34, height: 19)
                         .overlay(
                             Capsule()
-                                .stroke(.white.opacity(isOn ? 0.28 : 0.12), lineWidth: 1)
+                                .stroke(.white.opacity(isOn ? 0.32 : 0.12), lineWidth: 1)
                         )
                     Circle()
                         .fill(.white)
                         .frame(width: 15, height: 15)
-                        .shadow(color: .black.opacity(0.25), radius: 1.5, y: 1)
+                        .shadow(color: .black.opacity(0.3), radius: 1.5, y: 1)
                         .padding(2)
                 }
             }
@@ -169,16 +219,20 @@ struct SegmentedPillPicker<Option: Hashable>: View {
                         .frame(maxWidth: .infinity)
                         .padding(.vertical, 5)
                         .background(
-                            RoundedRectangle(cornerRadius: 7)
-                                .fill(active ? accent : .clear)
+                            RoundedRectangle(cornerRadius: 8)
+                                .fill(active ? accent.opacity(0.85) : .clear)
+                        )
+                        .overlay(
+                            RoundedRectangle(cornerRadius: 8)
+                                .stroke(active ? .white.opacity(0.28) : .clear, lineWidth: 1)
                         )
                 }
                 .buttonStyle(.plain)
             }
         }
         .padding(3)
-        .background(.black.opacity(0.24))
-        .overlay(RoundedRectangle(cornerRadius: 9).stroke(.white.opacity(0.1), lineWidth: 1))
-        .clipShape(RoundedRectangle(cornerRadius: 9))
+        .background(.black.opacity(0.28))
+        .overlay(RoundedRectangle(cornerRadius: 10).stroke(.white.opacity(0.12), lineWidth: 1))
+        .clipShape(RoundedRectangle(cornerRadius: 10))
     }
 }

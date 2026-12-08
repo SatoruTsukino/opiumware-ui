@@ -52,7 +52,7 @@ struct ContentView: View {
                 .allowsHitTesting(false)
             }
         }
-        .frame(minWidth: 760, minHeight: 500)
+        .frame(minWidth: 780, minHeight: 500)
         .onAppear {
             OpiumwareBridge.shared.probePort(state: state)
         }
@@ -65,20 +65,19 @@ struct ContentView: View {
             Button {
                 state.commandPaletteOpen.toggle()
             } label: {
-                HStack(spacing: 6) {
-                    Image(systemName: "magnifyingglass")
-                        .font(.system(size: 11))
-                    Text("Search or run command")
-                        .font(.system(size: 11.5))
-                    Text("⌘K")
-                        .font(.system(size: 10.5))
-                        .foregroundStyle(.secondary)
+                FrostedPill {
+                    HStack(spacing: 6) {
+                        Image(systemName: "magnifyingglass")
+                            .font(.system(size: 11))
+                        Text("Search or run command")
+                            .font(.system(size: 11.5))
+                        Text("⌘K")
+                            .font(.system(size: 10.5))
+                            .foregroundStyle(.secondary)
+                    }
+                    .padding(.horizontal, 12)
+                    .padding(.vertical, 6)
                 }
-                .padding(.horizontal, 12)
-                .padding(.vertical, 6)
-                .background(.white.opacity(0.08))
-                .overlay(Capsule().stroke(.white.opacity(0.14), lineWidth: 1))
-                .clipShape(Capsule())
             }
             .buttonStyle(.plain)
             .keyboardShortcut("k", modifiers: .command)
@@ -86,33 +85,31 @@ struct ContentView: View {
             Button {
                 state.addNewTab()
             } label: {
-                Image(systemName: "plus")
-                    .font(.system(size: 11, weight: .semibold))
-                    .frame(width: 28, height: 28)
-                    .background(.white.opacity(0.08))
-                    .overlay(Circle().stroke(.white.opacity(0.14), lineWidth: 1))
-                    .clipShape(Circle())
+                FrostedPill {
+                    Image(systemName: "plus")
+                        .font(.system(size: 11, weight: .semibold))
+                        .frame(width: 28, height: 28)
+                }
             }
             .buttonStyle(.plain)
 
             Spacer()
 
             // Client Island Pill
-            HStack(spacing: 6) {
-                Circle()
-                    .fill(state.isAttached ? Color.green : Color.orange)
-                    .frame(width: 7, height: 7)
-                Text(state.attachedClientName)
-                    .font(.system(size: 11.5, weight: .medium))
-                Text("\(state.executorPort)")
-                    .font(.system(size: 11, design: .monospaced))
-                    .foregroundStyle(.secondary)
+            FrostedPill {
+                HStack(spacing: 6) {
+                    Circle()
+                        .fill(state.isAttached ? Color.green : Color.orange)
+                        .frame(width: 7, height: 7)
+                    Text(state.attachedClientName)
+                        .font(.system(size: 11.5, weight: .medium))
+                    Text("\(state.executorPort)")
+                        .font(.system(size: 11, design: .monospaced))
+                        .foregroundStyle(.secondary)
+                }
+                .padding(.horizontal, 12)
+                .padding(.vertical, 6)
             }
-            .padding(.horizontal, 12)
-            .padding(.vertical, 5)
-            .background(.white.opacity(0.08))
-            .overlay(Capsule().stroke(.white.opacity(0.14), lineWidth: 1))
-            .clipShape(Capsule())
             .onTapGesture {
                 OpiumwareBridge.shared.probePort(state: state)
             }
@@ -124,17 +121,16 @@ struct ContentView: View {
                     OpiumwareBridge.shared.execute(source: tab.content, state: state)
                 }
             } label: {
-                HStack(spacing: 5) {
-                    Image(systemName: "play.fill")
-                        .font(.system(size: 10))
-                    Text("Execute")
-                        .font(.system(size: 11.5, weight: .semibold))
+                FrostedPill(tint: state.accentColor, tintOpacity: 0.42, borderTint: state.accentColor) {
+                    HStack(spacing: 5) {
+                        Image(systemName: "play.fill")
+                            .font(.system(size: 10))
+                        Text("Execute")
+                            .font(.system(size: 11.5, weight: .semibold))
+                    }
+                    .padding(.horizontal, 13)
+                    .padding(.vertical, 6)
                 }
-                .padding(.horizontal, 13)
-                .padding(.vertical, 6)
-                .background(state.accentColor.opacity(0.35))
-                .overlay(Capsule().stroke(state.accentColor.opacity(0.65), lineWidth: 1))
-                .clipShape(Capsule())
             }
             .buttonStyle(.plain)
             .keyboardShortcut(.return, modifiers: .command)
