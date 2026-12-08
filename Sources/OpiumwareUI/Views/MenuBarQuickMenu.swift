@@ -9,14 +9,14 @@ final class MenuBarController: NSObject {
 
     func setup(state: AppState) {
         self.state = state
-        let item = NSStatusBar.system.statusItem(withLength: 26)
-        item.autosaveName = "com.satorutsukino.opiumware-ui.menubar"
+        let item = NSStatusBar.system.statusItem(withLength: NSStatusItem.squareLength)
         item.isVisible = true
         if let button = item.button {
             button.image = Self.loadMenuBarIcon()
             button.imagePosition = .imageOnly
-            button.imageScaling = .scaleProportionallyUpOrDown
+            button.imageScaling = .scaleProportionallyDown
             button.toolTip = "Opiumware Quick Menu"
+            button.sendAction(on: [.leftMouseUp, .rightMouseUp])
             button.action = #selector(togglePopover(_:))
             button.target = self
         }
@@ -24,6 +24,7 @@ final class MenuBarController: NSObject {
 
         popover.behavior = .transient
         popover.animates = true
+        popover.contentSize = NSSize(width: 275, height: 320)
         popover.contentViewController = NSHostingController(
             rootView: MenuBarQuickMenuView(state: state)
         )
@@ -34,6 +35,7 @@ final class MenuBarController: NSObject {
         if popover.isShown {
             popover.performClose(sender)
         } else {
+            NSApp.activate(ignoringOtherApps: true)
             popover.show(relativeTo: button.bounds, of: button, preferredEdge: .minY)
             popover.contentViewController?.view.window?.makeKey()
         }

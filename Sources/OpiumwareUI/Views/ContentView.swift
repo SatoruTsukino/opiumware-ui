@@ -182,6 +182,12 @@ struct ContentView: View {
                                     .font(.system(size: 10.5, design: .monospaced))
                                     .foregroundStyle(.secondary)
                             }
+                            .contentShape(Rectangle())
+                            .onTapGesture {
+                                state.executorPort = client.port
+                                state.inspectionPort = client.port
+                                state.attachedClientName = client.name
+                            }
                             Spacer()
                             if let pid = client.pid {
                                 Button {

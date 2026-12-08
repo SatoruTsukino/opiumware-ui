@@ -12,9 +12,13 @@ struct SidebarContainerView: View {
     @State private var filterUniversal: Bool = false
     @State private var filterVerified: Bool = false
     @State private var musicTab: String = "Spotify"
+    @State private var chatDraft: String = ""
 
     var visibleModules: [SidebarModule] {
-        SidebarModule.allCases.filter { state.isModuleVisible($0) }
+        SidebarModule.allCases.filter { mod in
+            if mod == .chat && !state.globalChatEnabled { return false }
+            return state.isModuleVisible(mod)
+        }
     }
 
     var collapseChevronName: String {
@@ -35,10 +39,7 @@ struct SidebarContainerView: View {
     }
 
     private var collapsedRail: some View {
-        VStack(spacing: 8) {
-            if state.sidebarButtonsPosition == .top {
-                collapseButton
-            }
+        ZStack(alignment: state.sidebarButtonsPosition == .top ? .top : .bottom) {
             GeometryReader { geo in
                 ScrollView(.vertical, showsIndicators: false) {
                     VStack(spacing: 6) {
@@ -52,9 +53,9 @@ struct SidebarContainerView: View {
                     .frame(minHeight: geo.size.height)
                 }
             }
-            if state.sidebarButtonsPosition == .bottom {
-                collapseButton
-            }
+            .padding(.vertical, 34)
+
+            collapseButton
         }
         .padding(6)
     }
@@ -72,6 +73,7 @@ struct SidebarContainerView: View {
                 case .ai: aiView
                 case .library: libraryView
                 case .inspection: InspectionModuleView(state: state, isPopout: false)
+                case .chat: chatView
                 case .music: musicView
                 case .settings: SettingsModuleView(state: state)
                 }
@@ -86,11 +88,7 @@ struct SidebarContainerView: View {
     }
 
     private var horizontalIconStrip: some View {
-        HStack(spacing: 4) {
-            if state.sidebarSide == .right {
-                collapseButton
-            }
-
+        ZStack(alignment: state.sidebarSide == .right ? .leading : .trailing) {
             GeometryReader { geo in
                 ScrollView(.horizontal, showsIndicators: false) {
                     HStack(spacing: 4) {
@@ -103,11 +101,10 @@ struct SidebarContainerView: View {
                     .frame(minWidth: geo.size.width, minHeight: geo.size.height)
                 }
             }
+            .padding(.horizontal, 31)
             .frame(height: 28)
 
-            if state.sidebarSide == .left {
-                collapseButton
-            }
+            collapseButton
         }
         .padding(4)
         .background(.white.opacity(0.05))
@@ -548,6 +545,90 @@ struct SidebarContainerView: View {
         .background(.white.opacity(0.05))
         .overlay(RoundedRectangle(cornerRadius: 10).stroke(.white.opacity(0.1), lineWidth: 1))
         .clipShape(RoundedRectangle(cornerRadius: 10))
+    }
+
+    private var chatView: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            HStack {
+                Text("Global Chat")
+                    .font(.system(size: 13, weight: .semibold))
+                Spacer()
+                Text("#general")
+                    .font(.system(size: 10, design: .monospaced))
+                    .foregroundStyle(.secondary)
+                    .padding(.horizontal, 6)
+                    .padding(.vertical, 2)
+                    .background(.white.opacity(0.06))
+                    .clipShape(Capsule())
+            }
+
+            ScrollViewReader { proxy in
+                ScrollView {
+                    LazyVStack(alignment: .leading, spacing: 6) {
+                        ForEach(state.globalChatMessages) { msg in
+                            VStack(alignment: .leading, spacing: 2) {
+                                HStack(spacing: 5) {
+                                    Text(msg.sender)
+                                        .font(.system(size: 10.5, weight: .semibold))
+                                        .foregroundStyle(msg.isSelf ? state.accentColor : .cyan)
+                                    Text(msg.timestamp)
+                                        .font(.system(size: 9))
+                                        .foregroundStyle(.secondary)
+                                }
+                                Text(msg.text)
+                                    .font(.system(size: 11.5))
+                                    .textSelection(.enabled)
+                            }
+                            .padding(7)
+                            .frame(maxWidth: .infinity, alignment: .leading)
+                            .background(msg.isSelf ? state.accentColor.opacity(0.14) : .white.opacity(0.05))
+                            .clipShape(RoundedRectangle(cornerRadius: 8))
+                            .id(msg.id)
+                        }
+                    }
+                }
+                .onChange(of: state.globalChatMessages.count) { _, _ in
+                    if let last = state.globalChatMessages.last {
+                        withAnimation { proxy.scrollTo(last.id, anchor: .bottom) }
+                    }
+                }
+            }
+
+            HStack(spacing: 6) {
+                TextField("Message #general…", text: $chatDraft)
+                    .textFieldStyle(.plain)
+                    .font(.system(size: 11.5))
+                    .padding(.horizontal, 8)
+                    .padding(.vertical, 6)
+                    .background(.white.opacity(0.06))
+                    .clipShape(RoundedRectangle(cornerRadius: 8))
+                    .onSubmit { sendChatDraft() }
+
+                Button {
+                    sendChatDraft()
+                } label: {
+                    Image(systemName: "paperplane.fill")
+                        .font(.system(size: 11))
+                        .foregroundStyle(.white)
+                        .frame(width: 28, height: 28)
+                        .background(state.accentColor)
+                        .clipShape(RoundedRectangle(cornerRadius: 8))
+                        .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+            }
+        }
+    }
+
+    private func sendChatDraft() {
+        let trimmed = chatDraft.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !trimmed.isEmpty else { return }
+        let df = DateFormatter()
+        df.dateFormat = "HH:mm"
+        state.globalChatMessages.append(
+            GlobalChatMessage(sender: NSUserName(), text: trimmed, timestamp: df.string(from: Date()), isSelf: true)
+        )
+        chatDraft = ""
     }
 
     private var musicView: some View {

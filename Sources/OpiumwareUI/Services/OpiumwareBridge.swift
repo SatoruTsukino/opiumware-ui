@@ -180,7 +180,21 @@ final class OpiumwareMCPTransport: @unchecked Sendable {
 final class OpiumwareBridge {
     static let shared = OpiumwareBridge()
     private let mcp = OpiumwareMCPTransport()
+    private var hookedPorts: Set<Int> = []
+    private var autoHookTask: Task<Void, Never>?
     private init() {}
+
+    func startAutoHookMonitor(state: AppState) {
+        autoHookTask?.cancel()
+        autoHookTask = Task { [weak state] in
+            while !Task.isCancelled {
+                if let state {
+                    probeAllPorts(state: state, autoExecOnNew: true)
+                }
+                try? await Task.sleep(nanoseconds: 2_500_000_000)
+            }
+        }
+    }
 
     func execute(source: String, state: AppState) {
         let trimmed = source.trimmingCharacters(in: .whitespacesAndNewlines)
@@ -233,45 +247,157 @@ final class OpiumwareBridge {
         state.showBanner("MCP server stopped")
     }
 
-    func probeAllPorts(state: AppState) {
+    func probeAllPorts(state: AppState, autoExecOnNew: Bool = false) {
         let robloxApps = NSWorkspace.shared.runningApplications.filter {
             ($0.localizedName ?? "").localizedCaseInsensitiveContains("Roblox")
         }
         Task {
-            do {
-                let status = try await mcp.callTool(name: "opiumware_status", arguments: [:])
-                let insp = status["Inspection"] as? [String: Any]
-                let ports = (insp?["Ports"] as? [Int]) ?? [state.executorPort]
-                let game = insp?["Game"] as? String
-                let placeID = insp?["PlaceId"] as? String
-                let inspState = (insp?["State"] as? String) ?? "disconnected"
+            let scanned = await Task.detached(priority: .utility) {
+                Self.scanListeningExecutorPorts()
+            }.value
 
-                var nextClients: [ExecutorClient] = []
-                for (idx, p) in ports.enumerated() {
-                    let pid = idx < robloxApps.count ? robloxApps[idx].processIdentifier : nil
-                    let existing = state.clients.first(where: { $0.port == p })
-                    nextClients.append(ExecutorClient(
-                        port: p,
-                        name: (game?.isEmpty == false ? game! : (pid != nil ? "RobloxPlayer (\(pid!))" : "Client :\(p)")),
-                        pid: pid,
-                        placeID: placeID?.isEmpty == false ? placeID : nil,
-                        isConnected: true,
-                        isSelected: existing?.isSelected ?? (idx == 0)
-                    ))
-                }
-                if nextClients.isEmpty {
-                    nextClients = [ExecutorClient(port: 8390, name: "RobloxPlayer", pid: robloxApps.first?.processIdentifier, placeID: nil, isConnected: false, isSelected: true)]
-                }
-                state.clients = nextClients
-                state.isAttached = !ports.isEmpty
-                if let firstGame = game, !firstGame.isEmpty {
-                    state.attachedClientName = firstGame
-                }
-                state.inspectionConnected = (inspState == "connected")
-                state.inspectionStatusText = inspState.capitalized
-            } catch {
-                state.appendLog(.warning, "Opiumware MCP status: \(error.localizedDescription)")
+            var mcpPorts: [Int] = []
+            var game: String?
+            var placeID: String?
+            var inspState = "disconnected"
+            if let status = try? await mcp.callTool(name: "opiumware_status", arguments: [:]) {
+                let insp = status["Inspection"] as? [String: Any]
+                mcpPorts = (insp?["Ports"] as? [Int]) ?? []
+                game = insp?["Game"] as? String
+                placeID = insp?["PlaceId"] as? String
+                inspState = (insp?["State"] as? String) ?? "disconnected"
             }
+
+            var portPIDs: [(port: Int, pid: Int32?)] = []
+            var seenPorts = Set<Int>()
+            for entry in scanned.sorted(by: { $0.port < $1.port }) {
+                if seenPorts.insert(entry.port).inserted {
+                    portPIDs.append(entry)
+                }
+            }
+            for (idx, p) in mcpPorts.enumerated() where seenPorts.insert(p).inserted {
+                let pid = idx < robloxApps.count ? robloxApps[idx].processIdentifier : nil
+                portPIDs.append((p, pid))
+            }
+
+            var nextClients: [ExecutorClient] = []
+            for (idx, item) in portPIDs.enumerated() {
+                let existing = state.clients.first(where: { $0.port == item.port })
+                let pid = item.pid ?? (idx < robloxApps.count ? robloxApps[idx].processIdentifier : nil)
+                let label: String
+                if idx == 0, let game, !game.isEmpty {
+                    label = game
+                } else if let pid {
+                    label = "RobloxPlayer (\(pid))"
+                } else {
+                    label = "Client :\(item.port)"
+                }
+                nextClients.append(ExecutorClient(
+                    port: item.port,
+                    name: label,
+                    pid: pid,
+                    placeID: idx == 0 && placeID?.isEmpty == false ? placeID : existing?.placeID,
+                    isConnected: true,
+                    isSelected: existing?.isSelected ?? (idx == 0)
+                ))
+            }
+
+            let activePortSet = Set(portPIDs.map(\.port))
+            hookedPorts.formIntersection(activePortSet)
+            let newlyHooked = activePortSet.subtracting(hookedPorts).sorted()
+            if !newlyHooked.isEmpty {
+                hookedPorts.formUnion(newlyHooked)
+                for p in newlyHooked {
+                    state.appendLog(.info, "Auto-hooked Roblox instance on :\(p)")
+                    if autoExecOnNew {
+                        await runAutoexec(port: p, state: state)
+                    }
+                }
+            }
+
+            if nextClients.isEmpty {
+                nextClients = [ExecutorClient(
+                    port: state.executorPort,
+                    name: "RobloxPlayer",
+                    pid: robloxApps.first?.processIdentifier,
+                    placeID: nil,
+                    isConnected: false,
+                    isSelected: true
+                )]
+            }
+
+            state.clients = nextClients
+            state.isAttached = !activePortSet.isEmpty
+            if let firstConnected = nextClients.first(where: \.isConnected) {
+                if !activePortSet.contains(state.executorPort) {
+                    state.executorPort = firstConnected.port
+                }
+                state.attachedClientName = firstConnected.name
+            } else {
+                state.attachedClientName = "Not Attached"
+            }
+            state.inspectionConnected = (inspState == "connected")
+            state.inspectionStatusText = inspState.capitalized
+        }
+    }
+
+    nonisolated private static func scanListeningExecutorPorts() -> [(port: Int, pid: Int32?)] {
+        let proc = Process()
+        proc.executableURL = URL(fileURLWithPath: "/usr/sbin/lsof")
+        proc.arguments = ["-iTCP:8390-8399", "-sTCP:LISTEN", "-P", "-n", "-F", "pn"]
+        let pipe = Pipe()
+        proc.standardOutput = pipe
+        proc.standardError = FileHandle.nullDevice
+        guard (try? proc.run()) != nil else { return [] }
+        let data = pipe.fileHandleForReading.readDataToEndOfFile()
+        proc.waitUntilExit()
+        guard let output = String(data: data, encoding: .utf8) else { return [] }
+
+        var results: [(port: Int, pid: Int32?)] = []
+        var currentPID: Int32?
+        for line in output.split(separator: "\n") {
+            if line.hasPrefix("p"), let pid = Int32(line.dropFirst()) {
+                currentPID = pid
+            } else if line.hasPrefix("n"), let colon = line.lastIndex(of: ":") {
+                let portStr = line[line.index(after: colon)...]
+                if let port = Int(portStr), (8390...8399).contains(port) {
+                    results.append((port, currentPID))
+                }
+            }
+        }
+        return results
+    }
+
+    private func runAutoexec(port: Int, state: AppState) async {
+        let autoexecDir = FileManager.default.homeDirectoryForCurrentUser.appendingPathComponent("Opiumware/autoexec")
+        guard let urls = try? FileManager.default.contentsOfDirectory(
+            at: autoexecDir,
+            includingPropertiesForKeys: nil,
+            options: [.skipsHiddenFiles]
+        ) else { return }
+
+        let scripts = urls
+            .filter { ["lua", "luau", "txt"].contains($0.pathExtension.lowercased()) }
+            .sorted { $0.lastPathComponent.localizedCaseInsensitiveCompare($1.lastPathComponent) == .orderedAscending }
+
+        guard !scripts.isEmpty else { return }
+        var ran = 0
+        for file in scripts {
+            guard let source = try? String(contentsOf: file, encoding: .utf8),
+                  !source.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else { continue }
+            do {
+                _ = try await mcp.callTool(name: "execute_script", arguments: [
+                    "source": source,
+                    "port": port
+                ])
+                ran += 1
+            } catch {
+                state.appendLog(.error, "Autoexec \(file.lastPathComponent) failed (:\(port)): \(error.localizedDescription)")
+            }
+        }
+        if ran > 0 {
+            state.appendLog(.info, "Autoexec: executed \(ran) script(s) on :\(port)")
+            state.showBanner("Autoexec ran \(ran) script(s) on :\(port)")
         }
     }
 

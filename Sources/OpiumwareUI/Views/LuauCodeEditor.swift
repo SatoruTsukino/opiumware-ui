@@ -8,6 +8,9 @@ struct LuauCodeEditor: NSViewRepresentable {
     var showMinimap: Bool = false
     var smoothScrolling: Bool = true
     var intellisense: Bool = true
+    var editorEngine: String = "Automatic"
+
+    private static let v3EditorDir = URL(fileURLWithPath: "/Applications/Opiumware.app/Contents/Resources/OpiumwareUIV3_OpiumwareUIV3.bundle/Editor", isDirectory: true)
 
     func makeCoordinator() -> Coordinator {
         Coordinator(self)
@@ -16,17 +19,23 @@ struct LuauCodeEditor: NSViewRepresentable {
     func makeNSView(context: Context) -> WKWebView {
         let config = WKWebViewConfiguration()
         config.userContentController.add(context.coordinator, name: "editorChanged")
+        config.preferences.setValue(true, forKey: "allowFileAccessFromFileURLs")
         let webView = WKWebView(frame: .zero, configuration: config)
         webView.setValue(false, forKey: "drawsBackground")
         webView.navigationDelegate = context.coordinator
         context.coordinator.webView = webView
-        webView.loadHTMLString(Self.htmlTemplate(fontSize: fontSize, accentHex: accentHex, showMinimap: showMinimap, smoothScrolling: smoothScrolling, intellisense: intellisense), baseURL: nil)
+        loadEngine(into: webView, coordinator: context.coordinator)
         return webView
     }
 
     func updateNSView(_ webView: WKWebView, context: Context) {
         context.coordinator.parent = self
-        if context.coordinator.isLoaded && context.coordinator.lastKnownText != text {
+        if context.coordinator.loadedEngine != editorEngine {
+            loadEngine(into: webView, coordinator: context.coordinator)
+            return
+        }
+        guard context.coordinator.isLoaded else { return }
+        if context.coordinator.lastKnownText != text {
             context.coordinator.lastKnownText = text
             let escaped = Self.jsString(text)
             webView.evaluateJavaScript("window.setEditorText(\(escaped));", completionHandler: nil)
@@ -35,6 +44,21 @@ struct LuauCodeEditor: NSViewRepresentable {
         let accentEsc = Self.jsString(accentHex)
         webView.evaluateJavaScript("window.setAccentColor(\(accentEsc));", completionHandler: nil)
         webView.evaluateJavaScript("window.setEditorPrefs(\(showMinimap), \(smoothScrolling), \(intellisense));", completionHandler: nil)
+    }
+
+    private func loadEngine(into webView: WKWebView, coordinator: Coordinator) {
+        coordinator.isLoaded = false
+        coordinator.loadedEngine = editorEngine
+        let hasV3Monaco = FileManager.default.fileExists(atPath: Self.v3EditorDir.appendingPathComponent("monaco/vs/loader.js").path)
+        let hasV3Ace = FileManager.default.fileExists(atPath: Self.v3EditorDir.appendingPathComponent("ace/ace.js").path)
+
+        if editorEngine == "Ace", hasV3Ace {
+            webView.loadHTMLString(Self.aceHTML(fontSize: fontSize, accentHex: accentHex, showMinimap: showMinimap, smoothScrolling: smoothScrolling, intellisense: intellisense), baseURL: Self.v3EditorDir)
+        } else if (editorEngine == "Monaco" || editorEngine == "Automatic"), hasV3Monaco {
+            webView.loadHTMLString(Self.monacoHTML(fontSize: fontSize, accentHex: accentHex, showMinimap: showMinimap, smoothScrolling: smoothScrolling, intellisense: intellisense), baseURL: Self.v3EditorDir)
+        } else {
+            webView.loadHTMLString(Self.fallbackHTML(fontSize: fontSize, accentHex: accentHex, showMinimap: showMinimap, smoothScrolling: smoothScrolling, intellisense: intellisense), baseURL: nil)
+        }
     }
 
     private static func jsString(_ s: String) -> String {
@@ -48,6 +72,7 @@ struct LuauCodeEditor: NSViewRepresentable {
         var parent: LuauCodeEditor
         weak var webView: WKWebView?
         var isLoaded = false
+        var loadedEngine = ""
         var lastKnownText = ""
 
         init(_ parent: LuauCodeEditor) {
@@ -58,8 +83,14 @@ struct LuauCodeEditor: NSViewRepresentable {
         func webView(_ webView: WKWebView, didFinish navigation: WKNavigation!) {
             isLoaded = true
             let escaped = LuauCodeEditor.jsString(parent.text)
+            let accentEsc = LuauCodeEditor.jsString(parent.accentHex)
             lastKnownText = parent.text
-            webView.evaluateJavaScript("window.setEditorText(\(escaped));", completionHandler: nil)
+            webView.evaluateJavaScript("""
+                window.setEditorText(\(escaped));
+                window.setFontSize(\(parent.fontSize));
+                window.setAccentColor(\(accentEsc));
+                window.setEditorPrefs(\(parent.showMinimap), \(parent.smoothScrolling), \(parent.intellisense));
+            """, completionHandler: nil)
         }
 
         func userContentController(_ userContentController: WKUserContentController, didReceive message: WKScriptMessage) {
@@ -73,7 +104,190 @@ struct LuauCodeEditor: NSViewRepresentable {
         }
     }
 
-    private static func htmlTemplate(fontSize: Int, accentHex: String, showMinimap: Bool, smoothScrolling: Bool, intellisense: Bool) -> String {
+    private static func monacoHTML(fontSize: Int, accentHex: String, showMinimap: Bool, smoothScrolling: Bool, intellisense: Bool) -> String {
+        """
+        <!DOCTYPE html>
+        <html>
+        <head>
+        <meta charset="utf-8">
+        <style>
+          html, body, #container { width: 100%; height: 100%; margin: 0; padding: 0; overflow: hidden; background: transparent !important; }
+          .monaco-editor, .monaco-editor-background, .monaco-editor .margin { background: transparent !important; }
+        </style>
+        </head>
+        <body>
+          <div id="container"></div>
+          <script src="monaco/vs/loader.js"></script>
+          <script>
+            let editor = null;
+            let pendingText = null;
+            let suppressChange = false;
+            let prefs = { fontSize: \(fontSize), showMap: \(showMinimap), smooth: \(smoothScrolling), intel: \(intellisense), accent: '\(accentHex)' };
+
+            require.config({ paths: { vs: 'monaco/vs' } });
+            require(['vs/editor/editor.main'], function () {
+              monaco.editor.defineTheme('opiumware-dark', {
+                base: 'vs-dark',
+                inherit: true,
+                rules: [
+                  { token: 'keyword', foreground: 'c084fc', fontStyle: 'bold' },
+                  { token: 'string', foreground: 'f59e0b' },
+                  { token: 'comment', foreground: '71717a', fontStyle: 'italic' },
+                  { token: 'number', foreground: '4ade80' }
+                ],
+                colors: {
+                  'editor.background': '#00000000',
+                  'editorGutter.background': '#00000000',
+                  'minimap.background': '#00000022',
+                  'editorCursor.foreground': prefs.accent
+                }
+              });
+
+              const luauWords = [
+                'local','function','if','then','else','elseif','end','for','in','do','while','repeat','until','return','break',
+                'game','workspace','script','Enum','task.wait','task.spawn','task.defer','Instance.new',
+                'GetService','FindFirstChild','WaitForChild','GetChildren','GetDescendants','IsA',
+                'Players','ReplicatedStorage','RunService','UserInputService','TweenService','HttpService','Workspace',
+                'print','warn','error','pcall','xpcall','pairs','ipairs','loadstring','getgenv','hookfunction','getrawmetatable','firesignal','firetouchinterest'
+              ];
+              monaco.languages.registerCompletionItemProvider('lua', {
+                provideCompletionItems: function () {
+                  if (!prefs.intel) return { suggestions: [] };
+                  return {
+                    suggestions: luauWords.map(w => ({
+                      label: w,
+                      kind: monaco.languages.CompletionItemKind.Keyword,
+                      insertText: w
+                    }))
+                  };
+                }
+              });
+
+              editor = monaco.editor.create(document.getElementById('container'), {
+                value: pendingText || '',
+                language: 'lua',
+                theme: 'opiumware-dark',
+                fontFamily: '"SF Mono", ui-monospace, Menlo, monospace',
+                fontSize: prefs.fontSize,
+                automaticLayout: true,
+                minimap: { enabled: prefs.showMap },
+                smoothScrolling: prefs.smooth,
+                quickSuggestions: prefs.intel,
+                suggestOnTriggerCharacters: prefs.intel,
+                scrollBeyondLastLine: false,
+                renderLineHighlight: 'line',
+                tabSize: 2
+              });
+
+              editor.onDidChangeModelContent(() => {
+                if (suppressChange) return;
+                if (window.webkit?.messageHandlers?.editorChanged) {
+                  window.webkit.messageHandlers.editorChanged.postMessage(editor.getValue());
+                }
+              });
+            });
+
+            window.setEditorText = (text) => {
+              pendingText = text || '';
+              if (!editor) return;
+              if (editor.getValue() === pendingText) return;
+              suppressChange = true;
+              editor.setValue(pendingText);
+              suppressChange = false;
+            };
+            window.setFontSize = (sz) => {
+              prefs.fontSize = sz;
+              if (editor) editor.updateOptions({ fontSize: sz });
+            };
+            window.setAccentColor = (hex) => {
+              prefs.accent = hex || '#AF65AC';
+            };
+            window.setEditorPrefs = (showMap, smooth, intel) => {
+              prefs.showMap = !!showMap;
+              prefs.smooth = !!smooth;
+              prefs.intel = intel !== false;
+              if (editor) {
+                editor.updateOptions({
+                  minimap: { enabled: prefs.showMap },
+                  smoothScrolling: prefs.smooth,
+                  quickSuggestions: prefs.intel,
+                  suggestOnTriggerCharacters: prefs.intel
+                });
+              }
+            };
+          </script>
+        </body>
+        </html>
+        """
+    }
+
+    private static func aceHTML(fontSize: Int, accentHex: String, showMinimap: Bool, smoothScrolling: Bool, intellisense: Bool) -> String {
+        """
+        <!DOCTYPE html>
+        <html>
+        <head>
+        <meta charset="utf-8">
+        <style>
+          html, body { width: 100%; height: 100%; margin: 0; padding: 0; overflow: hidden; background: transparent !important; display: flex; }
+          #editor { flex: 1; height: 100%; background: transparent !important; font-family: "SF Mono", ui-monospace, Menlo, monospace; }
+          .ace_editor, .ace_gutter { background: transparent !important; }
+          .ace_gutter { color: rgba(255,255,255,0.35) !important; }
+          #minimap { display: none; width: 76px; height: 100%; padding: 6px; border-left: 1px solid rgba(255,255,255,0.1); font-family: "SF Mono", monospace; font-size: 3.5px; line-height: 1.3; color: rgba(255,255,255,0.48); white-space: pre; overflow: hidden; user-select: none; }
+          #minimap.on { display: block; }
+        </style>
+        </head>
+        <body>
+          <div id="editor"></div>
+          <div id="minimap"></div>
+          <script src="ace/ace.js"></script>
+          <script src="ace/theme-one_dark.js"></script>
+          <script src="ace/mode-swift.js"></script>
+          <script>
+            const minimap = document.getElementById('minimap');
+            const editor = ace.edit('editor');
+            editor.setTheme('ace/theme/one_dark');
+            editor.session.setMode('ace/mode/swift');
+            editor.setShowPrintMargin(false);
+            editor.setFontSize(\(fontSize));
+            editor.setOption('animatedScroll', \(smoothScrolling));
+            editor.setOption('tabSize', 2);
+            let suppressChange = false;
+
+            editor.session.on('change', () => {
+              const val = editor.getValue();
+              minimap.textContent = val;
+              if (suppressChange) return;
+              if (window.webkit?.messageHandlers?.editorChanged) {
+                window.webkit.messageHandlers.editorChanged.postMessage(val);
+              }
+            });
+
+            window.setEditorText = (text) => {
+              const val = text || '';
+              minimap.textContent = val;
+              if (editor.getValue() === val) return;
+              suppressChange = true;
+              editor.setValue(val, -1);
+              suppressChange = false;
+            };
+            window.setFontSize = (sz) => { editor.setFontSize(sz); };
+            window.setAccentColor = (hex) => {
+              const cur = document.querySelector('.ace_cursor');
+              if (cur && hex) cur.style.borderColor = hex;
+            };
+            window.setEditorPrefs = (showMap, smooth, intel) => {
+              minimap.classList.toggle('on', !!showMap);
+              editor.setOption('animatedScroll', !!smooth);
+              editor.resize();
+            };
+            window.setEditorPrefs(\(showMinimap), \(smoothScrolling), \(intellisense));
+          </script>
+        </body>
+        </html>
+        """
+    }
+
+    private static func fallbackHTML(fontSize: Int, accentHex: String, showMinimap: Bool, smoothScrolling: Bool, intellisense: Bool) -> String {
         """
         <!DOCTYPE html>
         <html>
@@ -86,9 +300,10 @@ struct LuauCodeEditor: NSViewRepresentable {
             background: transparent;
             color: #e4e4e7;
             font-family: "SF Mono", ui-monospace, Menlo, monospace;
+            display: flex;
           }
           .wrap {
-            display: flex; width: 100%; height: 100%; overflow: auto;
+            display: flex; flex: 1; height: 100%; overflow: auto;
             padding: 8px 0;
           }
           .wrap::-webkit-scrollbar { width: 8px; height: 8px; }
@@ -98,55 +313,25 @@ struct LuauCodeEditor: NSViewRepresentable {
             background: var(--scroll-thumb, rgba(175, 101, 172, 0.36));
             border-radius: 999px;
           }
-          .wrap::-webkit-scrollbar-thumb:hover {
-            background: var(--scroll-thumb-hover, rgba(175, 101, 172, 0.58));
-          }
           .gutter {
-            user-select: none; text-align: right;
-            white-space: pre;
-            padding: 0 12px 0 12px;
-            color: rgba(255,255,255,0.32);
-            font-size: \(fontSize)px;
-            line-height: 1.5;
-            min-width: 42px;
+            user-select: none; text-align: right; white-space: pre;
+            padding: 0 12px; color: rgba(255,255,255,0.32);
+            font-size: \(fontSize)px; line-height: 1.5; min-width: 42px;
           }
-          .code-wrap {
-            position: relative; flex: 1; min-height: 100%;
-          }
+          .code-wrap { position: relative; flex: 1; min-height: 100%; }
           pre, textarea {
             font-family: "SF Mono", ui-monospace, Menlo, monospace;
-            font-size: \(fontSize)px;
-            line-height: 1.5;
-            tab-size: 2;
-            white-space: pre;
-            padding: 0 14px 20px 0;
-            border: none; outline: none; background: transparent;
+            font-size: \(fontSize)px; line-height: 1.5; tab-size: 2; white-space: pre;
+            padding: 0 14px 20px 0; border: none; outline: none; background: transparent;
             width: 100%; min-height: 100%;
           }
-          pre {
-            pointer-events: none;
-            margin: 0;
-            color: #e4e4e7;
-          }
-          textarea {
-            position: absolute; inset: 0;
-            resize: none;
-            color: transparent;
-            caret-color: \(accentHex);
-            overflow: hidden;
-          }
+          pre { pointer-events: none; margin: 0; color: #e4e4e7; }
+          textarea { position: absolute; inset: 0; resize: none; color: transparent; caret-color: \(accentHex); overflow: hidden; }
           .minimap {
-            display: none;
-            width: 72px;
-            padding: 6px;
+            display: none; width: 76px; height: 100%; flex-shrink: 0; padding: 6px;
             border-left: 1px solid rgba(255,255,255,0.08);
-            font-size: 3.5px;
-            line-height: 1.3;
-            color: rgba(255,255,255,0.45);
-            white-space: pre;
-            overflow: hidden;
-            user-select: none;
-            pointer-events: none;
+            font-size: 3.5px; line-height: 1.3; color: rgba(255,255,255,0.45);
+            white-space: pre; overflow: hidden; user-select: none; pointer-events: none;
           }
           .minimap.on { display: block; }
           .kw { color: #c084fc; font-weight: 500; }
@@ -154,19 +339,6 @@ struct LuauCodeEditor: NSViewRepresentable {
           .str { color: #f59e0b; }
           .cm { color: #71717a; font-style: italic; }
           .num { color: #4ade80; }
-          #ac {
-            display: none; position: fixed; bottom: 12px; left: 54px; z-index: 20;
-            background: rgba(24,24,28,0.92); backdrop-filter: blur(12px);
-            border: 1px solid rgba(255,255,255,0.14); border-radius: 8px;
-            padding: 4px; min-width: 170px; max-width: 240px;
-            box-shadow: 0 8px 24px rgba(0,0,0,0.45);
-          }
-          #ac.on { display: block; }
-          .ac-item {
-            padding: 4px 8px; border-radius: 5px; font-size: 11px; color: #e4e4e7;
-            cursor: pointer; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
-          }
-          .ac-item.sel, .ac-item:hover { background: rgba(175,101,172,0.35); color: #fff; }
         </style>
         </head>
         <body>
@@ -176,136 +348,25 @@ struct LuauCodeEditor: NSViewRepresentable {
               <pre id="hi"></pre>
               <textarea id="ta" spellcheck="false" autocomplete="off" autocorrect="off" autocapitalize="off"></textarea>
             </div>
-            <div class="minimap" id="minimap"></div>
           </div>
-          <div id="ac"></div>
+          <div class="minimap" id="minimap"></div>
           <script>
-            const ta = document.getElementById('ta');
-            const hi = document.getElementById('hi');
-            const gutter = document.getElementById('gutter');
-            const minimap = document.getElementById('minimap');
-            const wrap = document.getElementById('wrap');
-            const ac = document.getElementById('ac');
-            let acEnabled = \(intellisense);
-            let acMatches = [];
-            let acIdx = 0;
-            const luauWords = [
-              'local','function','if','then','else','elseif','end','for','in','do','while','repeat','until','return','break',
-              'game','workspace','script','Enum','task.wait','task.spawn','task.defer','Instance.new',
-              'GetService','FindFirstChild','WaitForChild','GetChildren','GetDescendants','IsA',
-              'Players','ReplicatedStorage','RunService','UserInputService','TweenService','HttpService','Workspace',
-              'print','warn','error','pcall','xpcall','pairs','ipairs','loadstring','getgenv','hookfunction','getrawmetatable','firesignal','firetouchinterest'
-            ];
-
-            function esc(s) {
-              return s.replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;');
-            }
-
+            const ta = document.getElementById('ta'), hi = document.getElementById('hi'), gutter = document.getElementById('gutter'), minimap = document.getElementById('minimap'), wrap = document.getElementById('wrap');
+            function esc(s) { return s.replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;'); }
             const tokenRe = /(--[^\\n]*)|(&quot;[^&\\n]*?&quot;|'[^'\\n]*?')|\\b(local|function|if|then|else|elseif|end|for|in|do|while|repeat|until|return|break|and|or|not|true|false|nil)\\b|\\b(game|workspace|script|Enum|task|math|string|table|print|warn|pcall|xpcall|pairs|ipairs|GetService|FindFirstChild|WaitForChild|IsA|GetChildren)\\b|\\b(\\d+(?:\\.\\d+)?)\\b/g;
-
-            function highlight(src) {
-              const out = esc(src).replace(tokenRe, (m, cm, str, kw, fn, num) => {
-                if (cm) return '<span class="cm">' + cm + '</span>';
-                if (str) return '<span class="str">' + str + '</span>';
-                if (kw) return '<span class="kw">' + kw + '</span>';
-                if (fn) return '<span class="fn">' + fn + '</span>';
-                if (num) return '<span class="num">' + num + '</span>';
-                return m;
-              });
-              return out + '\\n';
-            }
-
             function render() {
               const val = ta.value;
-              hi.innerHTML = highlight(val);
+              hi.innerHTML = esc(val).replace(tokenRe, (m, cm, str, kw, fn, num) => cm ? '<span class="cm">'+cm+'</span>' : str ? '<span class="str">'+str+'</span>' : kw ? '<span class="kw">'+kw+'</span>' : fn ? '<span class="fn">'+fn+'</span>' : num ? '<span class="num">'+num+'</span>' : m) + '\\n';
               minimap.textContent = val;
               const lines = val.split('\\n').length;
-              let g = '';
-              for (let i = 1; i <= lines; i++) g += i + (i < lines ? '\\n' : '');
-              gutter.textContent = g;
+              gutter.textContent = Array.from({length: lines}, (_, i) => i + 1).join('\\n');
               ta.style.height = hi.scrollHeight + 'px';
             }
-
-            function hideAC() { ac.classList.remove('on'); acMatches = []; }
-            function applyAC(word) {
-              const s = ta.selectionStart;
-              const before = ta.value.slice(0, s);
-              const m = /([A-Za-z_][A-Za-z0-9_.]*)$/.exec(before);
-              if (!m) { hideAC(); return; }
-              const start = s - m[1].length;
-              ta.value = ta.value.slice(0, start) + word + ta.value.slice(s);
-              ta.selectionStart = ta.selectionEnd = start + word.length;
-              hideAC();
-              ta.dispatchEvent(new Event('input'));
-            }
-            function updateAC() {
-              if (!acEnabled) { hideAC(); return; }
-              const before = ta.value.slice(0, ta.selectionStart);
-              const m = /([A-Za-z_][A-Za-z0-9_.]*)$/.exec(before);
-              if (!m || m[1].length < 2) { hideAC(); return; }
-              const q = m[1].toLowerCase();
-              acMatches = luauWords.filter(w => w.toLowerCase().startsWith(q) && w !== m[1]).slice(0, 6);
-              if (!acMatches.length) { hideAC(); return; }
-              acIdx = 0;
-              ac.innerHTML = acMatches.map((w, i) => `<div class="ac-item${i===0?' sel':''}" data-w="${w}">${w}</div>`).join('');
-              ac.querySelectorAll('.ac-item').forEach(el => {
-                el.addEventListener('mousedown', (ev) => { ev.preventDefault(); applyAC(el.dataset.w); });
-              });
-              ac.classList.add('on');
-            }
-
-            ta.addEventListener('input', () => {
-              render();
-              updateAC();
-              if (window.webkit?.messageHandlers?.editorChanged) {
-                window.webkit.messageHandlers.editorChanged.postMessage(ta.value);
-              }
-            });
-
-            ta.addEventListener('keydown', (e) => {
-              if (ac.classList.contains('on')) {
-                if (e.key === 'ArrowDown') { e.preventDefault(); acIdx = (acIdx + 1) % acMatches.length; [...ac.children].forEach((c,i)=>c.classList.toggle('sel', i===acIdx)); return; }
-                if (e.key === 'ArrowUp') { e.preventDefault(); acIdx = (acIdx - 1 + acMatches.length) % acMatches.length; [...ac.children].forEach((c,i)=>c.classList.toggle('sel', i===acIdx)); return; }
-                if (e.key === 'Escape') { e.preventDefault(); hideAC(); return; }
-                if (e.key === 'Tab' || e.key === 'Enter') { e.preventDefault(); applyAC(acMatches[acIdx]); return; }
-              }
-              if (e.key === 'Tab') {
-                e.preventDefault();
-                const s = ta.selectionStart, end = ta.selectionEnd;
-                ta.value = ta.value.substring(0, s) + '  ' + ta.value.substring(end);
-                ta.selectionStart = ta.selectionEnd = s + 2;
-                ta.dispatchEvent(new Event('input'));
-              }
-            });
-
-            window.setEditorText = (text) => {
-              ta.value = text || '';
-              hideAC();
-              render();
-            };
-            window.setFontSize = (sz) => {
-              ta.style.fontSize = sz + 'px';
-              hi.style.fontSize = sz + 'px';
-              gutter.style.fontSize = sz + 'px';
-              render();
-            };
-            window.setAccentColor = (hex) => {
-              const m = /^#?([0-9a-f]{6})$/i.exec((hex || '').trim());
-              if (!m) return;
-              const r = parseInt(m[1].slice(0,2), 16);
-              const g = parseInt(m[1].slice(2,4), 16);
-              const b = parseInt(m[1].slice(4,6), 16);
-              document.documentElement.style.setProperty('--scroll-thumb', `rgba(${r},${g},${b},0.36)`);
-              document.documentElement.style.setProperty('--scroll-thumb-hover', `rgba(${r},${g},${b},0.58)`);
-              ta.style.caretColor = '#' + m[1];
-            };
-            window.setEditorPrefs = (showMap, smooth, intel) => {
-              minimap.classList.toggle('on', !!showMap);
-              wrap.style.scrollBehavior = smooth ? 'smooth' : 'auto';
-              acEnabled = intel !== false;
-              if (!acEnabled) hideAC();
-            };
-            window.setAccentColor('\(accentHex)');
+            ta.addEventListener('input', () => { render(); window.webkit?.messageHandlers?.editorChanged?.postMessage(ta.value); });
+            window.setEditorText = (t) => { ta.value = t || ''; render(); };
+            window.setFontSize = (sz) => { ta.style.fontSize = hi.style.fontSize = gutter.style.fontSize = sz + 'px'; render(); };
+            window.setAccentColor = (hex) => { if (hex) ta.style.caretColor = hex; };
+            window.setEditorPrefs = (showMap, smooth, intel) => { minimap.classList.toggle('on', !!showMap); wrap.style.scrollBehavior = smooth ? 'smooth' : 'auto'; };
             window.setEditorPrefs(\(showMinimap), \(smoothScrolling), \(intellisense));
             render();
           </script>

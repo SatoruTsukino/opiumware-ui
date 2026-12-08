@@ -2,7 +2,7 @@ import Foundation
 import SwiftUI
 
 enum SidebarModule: String, CaseIterable, Identifiable, Codable {
-    case explorer, search, ai, library, inspection, music, settings
+    case explorer, search, ai, library, inspection, chat, music, settings
     var id: String { rawValue }
 
     var title: String {
@@ -12,6 +12,7 @@ enum SidebarModule: String, CaseIterable, Identifiable, Codable {
         case .ai: return "AI Assistant"
         case .library: return "Script Library"
         case .inspection: return "Inspection"
+        case .chat: return "Global Chat"
         case .music: return "Music Player"
         case .settings: return "Settings"
         }
@@ -24,10 +25,19 @@ enum SidebarModule: String, CaseIterable, Identifiable, Codable {
         case .ai: return "sparkles"
         case .library: return "books.vertical"
         case .inspection: return "viewfinder"
+        case .chat: return "bubble.left.and.bubble.right"
         case .music: return "music.note"
         case .settings: return "gearshape"
         }
     }
+}
+
+struct GlobalChatMessage: Identifiable {
+    let id = UUID()
+    let sender: String
+    let text: String
+    let timestamp: String
+    let isSelf: Bool
 }
 
 enum SidebarSide: String, CaseIterable, Codable {
@@ -217,7 +227,17 @@ final class AppState {
     var workspaceTools: Bool = true
     var skipExecutionPrompts: Bool = true { didSet { saveOpiumwarePref("opiumware.ai.skipExecutionPrompts", skipExecutionPrompts) } }
     var webSearchEnabled: Bool = true
-    var globalChatEnabled: Bool = false { didSet { saveOpiumwarePref("opiumware.globalChatEnabled", globalChatEnabled) } }
+    var globalChatEnabled: Bool = false {
+        didSet {
+            saveOpiumwarePref("opiumware.globalChatEnabled", globalChatEnabled)
+            if !globalChatEnabled && activeModule == .chat {
+                activeModule = .explorer
+            }
+        }
+    }
+    var globalChatMessages: [GlobalChatMessage] = [
+        GlobalChatMessage(sender: "System", text: "Connected to Global Chat (#general)", timestamp: "Now", isSelf: false)
+    ]
 
     // Music
     var spotifyClientID: String = "b1dd327c64cb4f5895778899e35" { didSet { saveOpiumwarePref("opiumware.spotifyClientID", spotifyClientID) } }
@@ -327,6 +347,7 @@ final class AppState {
         refreshDiagnostics()
         appendLog(.info, "Initialized Opiumware Custom UI (Port \(executorPort))")
         startRobloxLogTail()
+        OpiumwareBridge.shared.startAutoHookMonitor(state: self)
     }
 
     private func saveOpiumwarePref(_ key: String, _ value: Any) {
