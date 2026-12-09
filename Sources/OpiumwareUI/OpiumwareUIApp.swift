@@ -23,6 +23,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     }
 
     func applicationWillTerminate(_ notification: Notification) {
+        OpiumwareBridge.shared.stopMCP(state: state)
         for app in NSWorkspace.shared.runningApplications where app.bundleIdentifier == "com.satorutsukino.copiumware.host" {
             app.terminate()
         }

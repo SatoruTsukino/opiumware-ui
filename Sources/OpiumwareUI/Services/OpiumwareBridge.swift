@@ -3,6 +3,7 @@ import Foundation
 
 final class OpiumwareMCPTransport: @unchecked Sendable {
     private var process: Process?
+    private var hostProcess: Process?
     private var stdinPipe: Pipe?
     private var stdoutPipe: Pipe?
     private let queue = DispatchQueue(label: "com.satorutsukino.opiumware-ui.mcp")
@@ -10,6 +11,7 @@ final class OpiumwareMCPTransport: @unchecked Sendable {
     private var buffer = Data()
     private var pending: [Int: CheckedContinuation<[String: Any], Error>] = [:]
     private var initialized = false
+    private var startingTask: Task<Void, Error>?
 
     private static var helperAppURL: URL {
         let bundled = Bundle.main.bundleURL.appendingPathComponent("Contents/Helpers/OpiumwareHost.app")
@@ -57,41 +59,71 @@ final class OpiumwareMCPTransport: @unchecked Sendable {
     func stop() {
         queue.sync {
             initialized = false
+            startingTask = nil
             if process?.isRunning == true {
                 process?.terminate()
             }
+            if hostProcess?.isRunning == true {
+                hostProcess?.terminate()
+            }
             process = nil
+            hostProcess = nil
             stdinPipe = nil
             stdoutPipe = nil
         }
     }
 
     private func ensureStarted() async throws {
-        let needsStart: Bool = queue.sync {
-            process == nil || !(process?.isRunning ?? false) || !initialized
+        let existingTask: Task<Void, Error>? = queue.sync {
+            if process != nil && (process?.isRunning ?? false) && initialized {
+                return nil
+            }
+            if let t = startingTask {
+                return t
+            }
+            let t = Task {
+                try await self.performStart()
+            }
+            startingTask = t
+            return t
         }
-        if !needsStart { return }
+        guard let task = existingTask else { return }
+        do {
+            try await task.value
+            queue.sync { startingTask = nil }
+        } catch {
+            queue.sync { startingTask = nil }
+            throw error
+        }
+    }
 
-        // Keep bundled OpiumwareHost.app running invisibly in background so --mcp execute_script/inspection work
-        let launched = await MainActor.run { () -> Bool in
-            let running = NSWorkspace.shared.runningApplications.contains {
-                $0.bundleIdentifier == "com.satorutsukino.copiumware.host" ||
-                $0.bundleIdentifier == "com.opiumware.ui" ||
-                ($0.executableURL?.path == Self.binaryPath)
-            }
-            if running {
-                return true
-            }
-            let cfg = NSWorkspace.OpenConfiguration()
-            cfg.activates = false
-            cfg.hides = true
-            NSWorkspace.shared.openApplication(at: Self.helperAppURL, configuration: cfg) { app, _ in
-                DispatchQueue.main.async { app?.hide() }
-            }
-            return false
+    private func performStart() async throws {
+        let needsHost: Bool = queue.sync {
+            hostProcess == nil || !(hostProcess?.isRunning ?? false)
         }
-        if !launched {
-            try? await Task.sleep(nanoseconds: 900_000_000)
+        if needsHost {
+            let externalRunning = await MainActor.run {
+                NSWorkspace.shared.runningApplications.contains {
+                    $0.bundleIdentifier == "com.opiumware.ui" || $0.bundleIdentifier == "com.satorutsukino.copiumware.host"
+                }
+            }
+            if !externalRunning {
+                queue.sync {
+                    let host = Process()
+                    host.executableURL = URL(fileURLWithPath: Self.binaryPath)
+                    let shimPath = Bundle.main.bundleURL.appendingPathComponent("Contents/Helpers/OpiumwareHost.app/Contents/Resources/libNoGUI.dylib").path
+                    if FileManager.default.fileExists(atPath: shimPath) {
+                        var env = ProcessInfo.processInfo.environment
+                        env["DYLD_INSERT_LIBRARIES"] = shimPath
+                        host.environment = env
+                    }
+                    host.standardOutput = FileHandle.nullDevice
+                    host.standardError = FileHandle.nullDevice
+                    try? host.run()
+                    self.hostProcess = host
+                }
+                try? await Task.sleep(nanoseconds: 900_000_000)
+            }
         }
 
         queue.sync {
