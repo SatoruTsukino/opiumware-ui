@@ -21,6 +21,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             return event
         }
     }
+
+    func applicationWillTerminate(_ notification: Notification) {
+        for app in NSWorkspace.shared.runningApplications where app.bundleIdentifier == "com.satorutsukino.copiumware.host" {
+            app.terminate()
+        }
+    }
 }
 
 @main

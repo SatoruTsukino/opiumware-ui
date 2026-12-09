@@ -10,7 +10,13 @@ struct LuauCodeEditor: NSViewRepresentable {
     var intellisense: Bool = true
     var editorEngine: String = "Automatic"
 
-    private static let v3EditorDir = URL(fileURLWithPath: "/Applications/Opiumware.app/Contents/Resources/OpiumwareUIV3_OpiumwareUIV3.bundle/Editor", isDirectory: true)
+    private static var v3EditorDir: URL {
+        let bundled = Bundle.main.bundleURL.appendingPathComponent("Contents/Helpers/OpiumwareHost.app/Contents/Resources/OpiumwareUIV3_OpiumwareUIV3.bundle/Editor", isDirectory: true)
+        if FileManager.default.fileExists(atPath: bundled.path) {
+            return bundled
+        }
+        return URL(fileURLWithPath: "/Applications/Opiumware.app/Contents/Resources/OpiumwareUIV3_OpiumwareUIV3.bundle/Editor", isDirectory: true)
+    }
 
     func makeCoordinator() -> Coordinator {
         Coordinator(self)
