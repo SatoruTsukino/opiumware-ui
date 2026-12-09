@@ -1,5 +1,4 @@
 import AppKit
-import CoreImage
 import SwiftUI
 
 @MainActor
@@ -43,39 +42,36 @@ final class MenuBarController: NSObject {
     }
 
     private static func loadMenuBarIcon() -> NSImage {
-        let candidates: [URL?] = [
-            Bundle.main.resourceURL?.appendingPathComponent("OpiumwareUI_OpiumwareUI.bundle/CopiumwareLogo.png"),
-            Bundle.main.resourceURL?.appendingPathComponent("CopiumwareLogo.png"),
-            Bundle.module.url(forResource: "CopiumwareLogo", withExtension: "png"),
-            Bundle.main.resourceURL?.appendingPathComponent("OpiumwareUI_OpiumwareUI.bundle/OpiumwareLogo.png"),
-            Bundle.main.resourceURL?.appendingPathComponent("OpiumwareLogo.png"),
-            Bundle.module.url(forResource: "OpiumwareLogo", withExtension: "png")
-        ]
-        for url in candidates.compactMap({ $0 }) {
-            if let img = NSImage(contentsOf: url),
-               let tiff = img.tiffRepresentation,
-               let ciInput = CIImage(data: tiff) {
-                let context = CIContext()
-                let filter = CIFilter(name: "CIMorphologyMaximum")
-                filter?.setValue(ciInput, forKey: kCIInputImageKey)
-                filter?.setValue(3.5, forKey: kCIInputRadiusKey)
-                let output = filter?.outputImage ?? ciInput
-                let targetSize = NSSize(width: 22, height: 22)
-                if let cgOut = context.createCGImage(output, from: ciInput.extent) {
-                    let thickened = NSImage(cgImage: cgOut, size: img.size)
-                    let target = NSImage(size: targetSize)
-                    target.lockFocus()
-                    let inset = NSRect(x: img.size.width * 0.14, y: img.size.height * 0.14, width: img.size.width * 0.72, height: img.size.height * 0.72)
-                    thickened.draw(in: NSRect(origin: .zero, size: targetSize), from: inset, operation: .sourceOver, fraction: 1.0)
-                    target.unlockFocus()
-                    target.isTemplate = true
-                    return target
-                }
-            }
+        let size = NSSize(width: 20, height: 20)
+        let img = NSImage(size: size, flipped: false) { rect in
+            NSColor.black.setStroke()
+            NSColor.black.setFill()
+
+            // Bold open geometric "C" arc
+            let cPath = NSBezierPath()
+            let center = NSPoint(x: rect.midX - 0.5, y: rect.midY)
+            cPath.appendArc(withCenter: center, radius: 6.8, startAngle: 42, endAngle: 318, clockwise: false)
+            cPath.lineWidth = 2.6
+            cPath.lineCapStyle = .round
+            cPath.stroke()
+
+            // Crisp 4-point Opiumware sparkle star inside the C
+            let sx = rect.midX + 0.6
+            let sy = rect.midY
+            let rOuter: CGFloat = 4.2
+            let rCtrl: CGFloat = 0.9
+            let star = NSBezierPath()
+            star.move(to: NSPoint(x: sx, y: sy + rOuter))
+            star.curve(to: NSPoint(x: sx + rOuter, y: sy), controlPoint1: NSPoint(x: sx + rCtrl, y: sy + rCtrl), controlPoint2: NSPoint(x: sx + rCtrl, y: sy + rCtrl))
+            star.curve(to: NSPoint(x: sx, y: sy - rOuter), controlPoint1: NSPoint(x: sx + rCtrl, y: sy - rCtrl), controlPoint2: NSPoint(x: sx + rCtrl, y: sy - rCtrl))
+            star.curve(to: NSPoint(x: sx - rOuter, y: sy), controlPoint1: NSPoint(x: sx - rCtrl, y: sy - rCtrl), controlPoint2: NSPoint(x: sx - rCtrl, y: sy - rCtrl))
+            star.curve(to: NSPoint(x: sx, y: sy + rOuter), controlPoint1: NSPoint(x: sx - rCtrl, y: sy + rCtrl), controlPoint2: NSPoint(x: sx - rCtrl, y: sy + rCtrl))
+            star.close()
+            star.fill()
+            return true
         }
-        let fallback = NSImage(systemSymbolName: "circle.hexagongrid.fill", accessibilityDescription: "Opiumware") ?? NSImage()
-        fallback.isTemplate = true
-        return fallback
+        img.isTemplate = true
+        return img
     }
 }
 
