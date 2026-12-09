@@ -3,11 +3,12 @@ set -euo pipefail
 
 swift build -c release
 BIN_PATH="$(swift build -c release --show-bin-path)/OpiumwareUI"
-APP_DIR="build/OpiumwareUI.app"
-rm -rf "$APP_DIR"
+APP_DIR="build/Copiumware.app"
+INSTALL_DIR="/Applications/Copiumware.app"
+rm -rf "$APP_DIR" build/OpiumwareUI.app
 mkdir -p "$APP_DIR/Contents/MacOS" "$APP_DIR/Contents/Resources"
 
-cp "$BIN_PATH" "$APP_DIR/Contents/MacOS/OpiumwareUI"
+cp "$BIN_PATH" "$APP_DIR/Contents/MacOS/Copiumware"
 if [ -d "$(dirname "$BIN_PATH")/OpiumwareUI_OpiumwareUI.bundle" ]; then
   cp -R "$(dirname "$BIN_PATH")/OpiumwareUI_OpiumwareUI.bundle" "$APP_DIR/Contents/Resources/"
 fi
@@ -20,12 +21,13 @@ cat > "$APP_DIR/Contents/Info.plist" <<'PLIST'
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
 <plist version="1.0">
 <dict>
-  <key>CFBundleName</key><string>OpiumwareUI</string>
+  <key>CFBundleName</key><string>Copiumware</string>
+  <key>CFBundleDisplayName</key><string>Copiumware</string>
   <key>CFBundleIconFile</key><string>OpiumwareIcon</string>
-  <key>CFBundleIdentifier</key><string>com.satorutsukino.opiumware-ui</string>
+  <key>CFBundleIdentifier</key><string>com.satorutsukino.copiumware</string>
   <key>CFBundleVersion</key><string>1.0.0</string>
   <key>CFBundleShortVersionString</key><string>1.0.0</string>
-  <key>CFBundleExecutable</key><string>OpiumwareUI</string>
+  <key>CFBundleExecutable</key><string>Copiumware</string>
   <key>CFBundlePackageType</key><string>APPL</string>
   <key>LSMinimumSystemVersion</key><string>14.0</string>
   <key>NSHighResolutionCapable</key><true/>
@@ -33,4 +35,7 @@ cat > "$APP_DIR/Contents/Info.plist" <<'PLIST'
 </plist>
 PLIST
 
-echo "Built $APP_DIR"
+rm -rf "$INSTALL_DIR" /Applications/OpiumwareUI.app
+cp -R "$APP_DIR" "$INSTALL_DIR"
+
+echo "Built $APP_DIR and installed $INSTALL_DIR"
