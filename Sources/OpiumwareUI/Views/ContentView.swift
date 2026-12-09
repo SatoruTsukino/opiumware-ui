@@ -2,6 +2,7 @@ import SwiftUI
 
 struct ContentView: View {
     @Bindable var state: AppState
+    @State private var launchPlaceID: String = ""
 
     var body: some View {
         ZStack {
@@ -225,6 +226,7 @@ struct ContentView: View {
                                 state.executorPort = client.port
                                 state.inspectionPort = client.port
                                 state.attachedClientName = client.name
+                                client.isSelected = true
                             }
                             Spacer()
                             if let pid = client.pid {
@@ -243,6 +245,32 @@ struct ContentView: View {
                                 .controlSize(.mini)
                                 .disabled(state.executeOnAllConnected)
                         }
+                    }
+
+                    Divider()
+                    let selectedAcct = state.savedAccounts.first(where: { $0.UserID == state.selectedAccountID }) ?? state.savedAccounts.first
+                    HStack(spacing: 6) {
+                        TextField("Place ID (optional)", text: $launchPlaceID)
+                            .textFieldStyle(.roundedBorder)
+                            .font(.system(size: 11, design: .monospaced))
+                        Button {
+                            OpiumwareBridge.shared.launchNewInstance(for: selectedAcct, placeID: launchPlaceID, state: state)
+                        } label: {
+                            HStack(spacing: 4) {
+                                Image(systemName: "plus.rectangle.on.rectangle")
+                                    .font(.system(size: 10.5))
+                                Text(selectedAcct.map { "New (@\($0.Username))" } ?? "New Instance")
+                                    .font(.system(size: 11, weight: .semibold))
+                                    .lineLimit(1)
+                            }
+                            .padding(.horizontal, 9)
+                            .padding(.vertical, 5)
+                            .background(state.accentColor)
+                            .foregroundStyle(.white)
+                            .clipShape(RoundedRectangle(cornerRadius: 7))
+                            .contentShape(RoundedRectangle(cornerRadius: 7))
+                        }
+                        .buttonStyle(.plain)
                     }
 
                     if !state.savedAccounts.isEmpty {

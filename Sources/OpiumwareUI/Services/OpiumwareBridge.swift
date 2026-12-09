@@ -256,7 +256,54 @@ final class OpiumwareBridge {
     private let mcp = OpiumwareMCPTransport()
     private var hookedPorts: Set<Int> = []
     private var autoHookTask: Task<Void, Never>?
+    private var launchedAccountByPID: [Int32: SavedRobloxAccount] = [:]
     private init() {}
+
+    func launchNewInstance(for account: SavedRobloxAccount?, placeID: String?, state: AppState) {
+        let existingPIDs = Set(
+            NSWorkspace.shared.runningApplications
+                .filter { ($0.localizedName ?? "").localizedCaseInsensitiveContains("Roblox") }
+                .map(\.processIdentifier)
+        )
+        let acctLabel = account.map { "@\($0.Username)" } ?? "current account"
+        let cleanPlace = (placeID ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
+
+        Task {
+            let proc = Process()
+            proc.executableURL = URL(fileURLWithPath: "/usr/bin/open")
+            if !cleanPlace.isEmpty, cleanPlace.allSatisfy(\.isNumber) {
+                proc.arguments = ["-n", "-a", "/Applications/Roblox.app", "roblox://placeId=\(cleanPlace)"]
+            } else {
+                proc.arguments = ["-n", "/Applications/Roblox.app"]
+            }
+            proc.standardOutput = FileHandle.nullDevice
+            proc.standardError = FileHandle.nullDevice
+            do {
+                try proc.run()
+                proc.waitUntilExit()
+                state.showBanner("Launching new instance (\(acctLabel))...")
+                state.appendLog(.info, "Launching new Roblox instance for \(acctLabel)")
+            } catch {
+                state.showBanner("Launch failed: \(error.localizedDescription)")
+                return
+            }
+
+            // Wait up to 4s for the new RobloxPlayer PID so we bind it to the selected account
+            for _ in 0..<8 {
+                try? await Task.sleep(nanoseconds: 500_000_000)
+                let current = NSWorkspace.shared.runningApplications
+                    .filter { ($0.localizedName ?? "").localizedCaseInsensitiveContains("Roblox") }
+                if let newApp = current.first(where: { !existingPIDs.contains($0.processIdentifier) }) {
+                    if let account {
+                        launchedAccountByPID[newApp.processIdentifier] = account
+                    }
+                    state.appendLog(.info, "Bound new instance PID \(newApp.processIdentifier) to \(acctLabel)")
+                    break
+                }
+            }
+            probeAllPorts(state: state)
+        }
+    }
 
     func startAutoHookMonitor(state: AppState) {
         autoHookTask?.cancel()
@@ -402,6 +449,9 @@ final class OpiumwareBridge {
                 let pid = item.pid ?? (idx < robloxApps.count ? robloxApps[idx].processIdentifier : nil)
                 let logAcct = pid.flatMap { accountByPID[$0] } ?? accountByPID[0]
                 let matchedSaved: SavedRobloxAccount? = {
+                    if let pid, let bound = launchedAccountByPID[pid] {
+                        return bound
+                    }
                     if let logAcct {
                         if let exact = state.savedAccounts.first(where: { $0.Username.caseInsensitiveCompare(logAcct) == .orderedSame }) {
                             return exact
