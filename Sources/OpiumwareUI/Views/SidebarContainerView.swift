@@ -172,13 +172,13 @@ struct SidebarContainerView: View {
             ScrollView {
                 VStack(alignment: .leading, spacing: 2) {
                     Text("~/Opiumware")
-                        .font(.system(size: 10.5, design: .monospaced))
+                        .font(.system(size: 11.5, design: .monospaced))
                         .foregroundStyle(.secondary)
-                        .padding(.bottom, 3)
+                        .padding(.bottom, 4)
 
                     if state.workspaceTree.isEmpty {
                         Text("No files in ~/Opiumware")
-                            .font(.system(size: 11))
+                            .font(.system(size: 12.5))
                             .foregroundStyle(.secondary)
                     } else {
                         ForEach(state.workspaceTree) { node in
@@ -190,35 +190,38 @@ struct SidebarContainerView: View {
 
                     HStack {
                         Text("Quick Scripts")
-                            .font(.system(size: 11, weight: .semibold))
+                            .font(.system(size: 12.5, weight: .semibold))
                             .foregroundStyle(state.accentColor)
                         Spacer()
                         Text("\(state.quickScripts.count)")
-                            .font(.system(size: 10))
+                            .font(.system(size: 11))
                             .foregroundStyle(.secondary)
                     }
-                    .padding(.bottom, 2)
+                    .padding(.bottom, 3)
 
                     ForEach(state.quickScripts) { item in
-                        HStack(spacing: 6) {
+                        HStack(spacing: 8) {
                             Image(systemName: "bolt.fill")
-                                .font(.system(size: 9.5))
+                                .font(.system(size: 11))
                                 .foregroundStyle(state.accentColor)
                             Text(item.name)
-                                .font(.system(size: 11.5))
+                                .font(.system(size: 13))
                                 .lineLimit(1)
                             Spacer()
-                            Button("Run") {
+                            Button {
                                 OpiumwareBridge.shared.execute(source: item.source, state: state)
+                            } label: {
+                                Text("Run")
+                                    .font(.system(size: 11.5, weight: .semibold))
+                                    .padding(.horizontal, 12)
+                                    .padding(.vertical, 5)
+                                    .background(state.accentColor.opacity(0.32))
+                                    .clipShape(Capsule())
+                                    .contentShape(Capsule())
                             }
                             .buttonStyle(.plain)
-                            .font(.system(size: 10, weight: .semibold))
-                            .padding(.horizontal, 7)
-                            .padding(.vertical, 2)
-                            .background(state.accentColor.opacity(0.28))
-                            .clipShape(Capsule())
                         }
-                        .padding(.vertical, 3)
+                        .padding(.vertical, 4)
                         .padding(.horizontal, 4)
                     }
                 }
@@ -239,23 +242,25 @@ struct SidebarContainerView: View {
                             state.openFile(node.url)
                         }
                     } label: {
-                        HStack(spacing: 5) {
+                        HStack(spacing: 6) {
                             if node.isDirectory {
                                 Image(systemName: expanded ? "chevron.down" : "chevron.right")
-                                    .font(.system(size: 9, weight: .semibold))
+                                    .font(.system(size: 10, weight: .semibold))
                                     .foregroundStyle(.secondary)
-                                    .frame(width: 10)
+                                    .frame(width: 12)
                             } else {
-                                Spacer().frame(width: 10)
+                                Spacer().frame(width: 12)
                             }
                             Image(systemName: node.isDirectory ? "folder.fill" : "doc.text")
-                                .font(.system(size: 11))
+                                .font(.system(size: 12.5))
                                 .foregroundStyle(node.isDirectory ? state.accentColor : .secondary)
                             Text(node.name)
-                                .font(.system(size: 11.5))
+                                .font(.system(size: 13))
                                 .lineLimit(1)
                         }
+                        .padding(.vertical, 3)
                         .frame(maxWidth: .infinity, alignment: .leading)
+                        .contentShape(Rectangle())
                     }
                     .buttonStyle(.plain)
 
@@ -265,11 +270,12 @@ struct SidebarContainerView: View {
                             state.toggleQuickScript(name: node.name, path: node.url.path, source: content)
                         } label: {
                             Text(pinned ? "Pinned" : "+ Quick")
-                                .font(.system(size: 9.5, weight: .medium))
-                                .padding(.horizontal, 6)
-                                .padding(.vertical, 2)
+                                .font(.system(size: 11, weight: .medium))
+                                .padding(.horizontal, 9)
+                                .padding(.vertical, 4)
                                 .background(pinned ? state.accentColor.opacity(0.35) : .white.opacity(0.08))
-                                .clipShape(RoundedRectangle(cornerRadius: 5))
+                                .clipShape(RoundedRectangle(cornerRadius: 6))
+                                .contentShape(RoundedRectangle(cornerRadius: 6))
                         }
                         .buttonStyle(.plain)
                     }

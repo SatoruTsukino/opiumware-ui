@@ -123,16 +123,18 @@ struct MenuBarQuickMenuView: View {
                         } label: {
                             HStack {
                                 Text(item.name)
+                                    .font(.system(size: 12.5))
                                     .lineLimit(1)
                                 Spacer()
                                 Text("Run")
-                                    .font(.system(size: 10))
+                                    .font(.system(size: 11.5, weight: .medium))
                                     .foregroundStyle(.secondary)
                             }
-                            .padding(.horizontal, 8)
-                            .padding(.vertical, 5)
+                            .padding(.horizontal, 10)
+                            .padding(.vertical, 7)
                             .background(.white.opacity(0.08))
                             .clipShape(RoundedRectangle(cornerRadius: 7))
+                            .contentShape(Rectangle())
                         }
                         .buttonStyle(.plain)
 
