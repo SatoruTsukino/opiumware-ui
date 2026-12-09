@@ -291,10 +291,28 @@ final class OpiumwareBridge {
         }
 
         for portInt in targetPorts {
+            let payloadSource: String
+            if trimmed.utf8.count > 480_000 {
+                let fileName = ".copiumware_exec_\(portInt).lua"
+                let wsDir = FileManager.default.homeDirectoryForCurrentUser.appendingPathComponent("Opiumware/workspace", isDirectory: true)
+                try? FileManager.default.createDirectory(at: wsDir, withIntermediateDirectories: true)
+                let tmpFile = wsDir.appendingPathComponent(fileName)
+                do {
+                    try trimmed.write(to: tmpFile, atomically: true, encoding: .utf8)
+                    payloadSource = "local s = readfile(\"\(fileName)\"); pcall(delfile, \"\(fileName)\"); return assert(loadstring(s))()"
+                } catch {
+                    state.appendLog(.error, "Failed to stage large script (:\(portInt)): \(error.localizedDescription)")
+                    state.showBanner("Execute failed (:\(portInt)): \(error.localizedDescription)")
+                    continue
+                }
+            } else {
+                payloadSource = trimmed
+            }
+
             Task {
                 do {
                     _ = try await mcp.callTool(name: "execute_script", arguments: [
-                        "source": trimmed,
+                        "source": payloadSource,
                         "port": portInt
                     ])
                     state.appendLog(.info, "Executed script via Opiumware on :\(portInt)")
@@ -306,7 +324,7 @@ final class OpiumwareBridge {
                     try? await Task.sleep(nanoseconds: 400_000_000)
                     do {
                         _ = try await mcp.callTool(name: "execute_script", arguments: [
-                            "source": trimmed,
+                            "source": payloadSource,
                             "port": portInt
                         ])
                         state.appendLog(.info, "Executed script via Opiumware on :\(portInt)")
