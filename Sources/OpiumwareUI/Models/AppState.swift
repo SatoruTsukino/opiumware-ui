@@ -300,6 +300,10 @@ final class AppState {
     }
     var workspaceFiles: [URL] = []
     var workspaceTree: [WorkspaceNode] = []
+    var importedFolderPaths: [String] = [] {
+        didSet { save("importedFolders", importedFolderPaths) }
+    }
+    var importedFolderTrees: [(url: URL, nodes: [WorkspaceNode])] = []
     var expandedFolders: Set<String> = []
     var statusBanner: String?
     private var logTailTask: Task<Void, Never>?
@@ -349,6 +353,9 @@ final class AppState {
         consoleCollapsed = defaults.bool(forKey: "ow.consoleCollapsed")
         if let hidden = defaults.array(forKey: "ow.hiddenModules") as? [String] {
             hiddenModules = Set(hidden.compactMap(SidebarModule.init(rawValue:)))
+        }
+        if let imported = defaults.array(forKey: "ow.importedFolders") as? [String] {
+            importedFolderPaths = imported
         }
         if let hex = defaults.string(forKey: "ow.accentHex") { accentHex = hex }
         if defaults.object(forKey: "ow.glassTransparency") != nil {
@@ -543,11 +550,38 @@ final class AppState {
             expandedFolders.insert(opiumRoot.appendingPathComponent("autoexec").path)
         }
         let wsRoot = opiumRoot.appendingPathComponent("workspace")
+        var allFiles: [URL] = []
         if let items = try? FileManager.default.contentsOfDirectory(at: wsRoot, includingPropertiesForKeys: [.isDirectoryKey], options: [.skipsHiddenFiles]) {
-            workspaceFiles = items.sorted { $0.lastPathComponent.localizedCaseInsensitiveCompare($1.lastPathComponent) == .orderedAscending }
-        } else {
-            workspaceFiles = []
+            allFiles.append(contentsOf: items)
         }
+
+        var importedTrees: [(url: URL, nodes: [WorkspaceNode])] = []
+        for path in importedFolderPaths {
+            let folderURL = URL(fileURLWithPath: path, isDirectory: true)
+            guard FileManager.default.fileExists(atPath: folderURL.path) else { continue }
+            let nodes = Self.buildTree(at: folderURL, depth: 0)
+            importedTrees.append((url: folderURL, nodes: nodes))
+            if let items = try? FileManager.default.contentsOfDirectory(at: folderURL, includingPropertiesForKeys: [.isDirectoryKey], options: [.skipsHiddenFiles]) {
+                allFiles.append(contentsOf: items)
+            }
+        }
+        importedFolderTrees = importedTrees
+        workspaceFiles = allFiles.sorted { $0.lastPathComponent.localizedCaseInsensitiveCompare($1.lastPathComponent) == .orderedAscending }
+    }
+
+    func importFolder(_ url: URL) {
+        let path = url.path
+        if !importedFolderPaths.contains(path) {
+            importedFolderPaths.append(path)
+        }
+        expandedFolders.insert(path)
+        reloadWorkspace()
+        showBanner("Imported \(url.lastPathComponent)")
+    }
+
+    func removeImportedFolder(_ path: String) {
+        importedFolderPaths.removeAll { $0 == path }
+        reloadWorkspace()
     }
 
     private static func buildTree(at url: URL, depth: Int) -> [WorkspaceNode] {

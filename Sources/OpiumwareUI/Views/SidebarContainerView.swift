@@ -209,12 +209,30 @@ struct SidebarContainerView: View {
                     .font(.system(size: 13, weight: .semibold))
                 Spacer()
                 Button {
+                    let panel = NSOpenPanel()
+                    panel.canChooseFiles = false
+                    panel.canChooseDirectories = true
+                    panel.allowsMultipleSelection = false
+                    panel.prompt = "Import"
+                    if panel.runModal() == .OK, let url = panel.url {
+                        state.importFolder(url)
+                    }
+                } label: {
+                    Image(systemName: "folder.badge.plus")
+                        .font(.system(size: 11.5))
+                }
+                .buttonStyle(.plain)
+                .help("Import Folder")
+
+                Button {
                     state.reloadWorkspace()
                 } label: {
                     Image(systemName: "arrow.clockwise")
                         .font(.system(size: 11))
                 }
                 .buttonStyle(.plain)
+                .help("Reload Workspace")
+
                 Button {
                     state.addNewTab()
                 } label: {
@@ -222,6 +240,7 @@ struct SidebarContainerView: View {
                         .font(.system(size: 11))
                 }
                 .buttonStyle(.plain)
+                .help("New Tab")
             }
 
             ScrollView {
@@ -298,6 +317,63 @@ struct SidebarContainerView: View {
                     } else {
                         ForEach(state.workspaceTree) { node in
                             workspaceNodeView(node, depth: 0)
+                        }
+                    }
+
+                    if !state.importedFolderTrees.isEmpty {
+                        Divider().opacity(0.25).padding(.vertical, 6)
+
+                        Text("Imported Folders")
+                            .font(.system(size: 11.5, weight: .semibold))
+                            .foregroundStyle(state.accentColor)
+                            .padding(.bottom, 2)
+
+                        ForEach(state.importedFolderTrees, id: \.url.path) { entry in
+                            let expanded = state.expandedFolders.contains(entry.url.path)
+                            VStack(alignment: .leading, spacing: 2) {
+                                HStack(spacing: 6) {
+                                    Button {
+                                        state.toggleFolder(entry.url.path)
+                                    } label: {
+                                        HStack(spacing: 6) {
+                                            Image(systemName: expanded ? "chevron.down" : "chevron.right")
+                                                .font(.system(size: 10, weight: .semibold))
+                                                .foregroundStyle(.secondary)
+                                                .frame(width: 12)
+                                            Image(systemName: "folder.fill")
+                                                .font(.system(size: 12.5))
+                                                .foregroundStyle(state.accentColor)
+                                            Text(entry.url.lastPathComponent)
+                                                .font(.system(size: 13, weight: .medium))
+                                                .lineLimit(1)
+                                        }
+                                        .padding(.vertical, 3)
+                                        .frame(maxWidth: .infinity, alignment: .leading)
+                                        .contentShape(Rectangle())
+                                    }
+                                    .buttonStyle(.plain)
+
+                                    Button {
+                                        state.removeImportedFolder(entry.url.path)
+                                    } label: {
+                                        Image(systemName: "xmark")
+                                            .font(.system(size: 9.5, weight: .semibold))
+                                            .foregroundStyle(.secondary)
+                                            .frame(width: 20, height: 20)
+                                            .background(.white.opacity(0.06))
+                                            .clipShape(Circle())
+                                            .contentShape(Circle())
+                                    }
+                                    .buttonStyle(.plain)
+                                    .help("Remove Imported Folder")
+                                }
+
+                                if expanded {
+                                    ForEach(entry.nodes) { node in
+                                        workspaceNodeView(node, depth: 1)
+                                    }
+                                }
+                            }
                         }
                     }
                 }
