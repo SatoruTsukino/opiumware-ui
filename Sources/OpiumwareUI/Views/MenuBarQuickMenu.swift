@@ -1,4 +1,5 @@
 import AppKit
+import CoreImage
 import SwiftUI
 
 @MainActor
@@ -48,15 +49,25 @@ final class MenuBarController: NSObject {
             Bundle.module.url(forResource: "OpiumwareLogo", withExtension: "png")
         ]
         for url in candidates.compactMap({ $0 }) {
-            if let img = NSImage(contentsOf: url) {
-                let target = NSImage(size: NSSize(width: 24, height: 24))
-                target.lockFocus()
-                let inset = NSRect(x: img.size.width * 0.06, y: img.size.height * 0.06, width: img.size.width * 0.88, height: img.size.height * 0.88)
-                img.draw(in: NSRect(x: 0, y: 0, width: 24, height: 24), from: inset, operation: .sourceOver, fraction: 1.0)
-                img.draw(in: NSRect(x: 0, y: 0, width: 24, height: 24), from: inset, operation: .sourceOver, fraction: 0.75)
-                target.unlockFocus()
-                target.isTemplate = false
-                return target
+            if let img = NSImage(contentsOf: url),
+               let tiff = img.tiffRepresentation,
+               let ciInput = CIImage(data: tiff) {
+                let context = CIContext()
+                let filter = CIFilter(name: "CIMorphologyMaximum")
+                filter?.setValue(ciInput, forKey: kCIInputImageKey)
+                filter?.setValue(3.5, forKey: kCIInputRadiusKey)
+                let output = filter?.outputImage ?? ciInput
+                let targetSize = NSSize(width: 22, height: 22)
+                if let cgOut = context.createCGImage(output, from: ciInput.extent) {
+                    let thickened = NSImage(cgImage: cgOut, size: img.size)
+                    let target = NSImage(size: targetSize)
+                    target.lockFocus()
+                    let inset = NSRect(x: img.size.width * 0.14, y: img.size.height * 0.14, width: img.size.width * 0.72, height: img.size.height * 0.72)
+                    thickened.draw(in: NSRect(origin: .zero, size: targetSize), from: inset, operation: .sourceOver, fraction: 1.0)
+                    target.unlockFocus()
+                    target.isTemplate = true
+                    return target
+                }
             }
         }
         let fallback = NSImage(systemSymbolName: "circle.hexagongrid.fill", accessibilityDescription: "Opiumware") ?? NSImage()
