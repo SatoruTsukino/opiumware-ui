@@ -4,7 +4,9 @@ import UniformTypeIdentifiers
 struct SettingsModuleView: View {
     @Bindable var state: AppState
     @State private var customColor: Color = .purple
+    @State private var secondaryColor: Color = .indigo
     @State private var hexField: String = "#AF65AC"
+    @State private var secondaryHexField: String = "#6366F1"
 
     var body: some View {
         ScrollView {
@@ -110,9 +112,39 @@ struct SettingsModuleView: View {
                                 hexField = hex
                             }
                     }
+
+                    if state.colorStyle == "Gradient" {
+                        HStack {
+                            Text("Gradient End")
+                                .font(.system(size: 11.5, weight: .medium))
+                            Spacer()
+                            TextField("#6366F1", text: $secondaryHexField)
+                                .textFieldStyle(.roundedBorder)
+                                .font(.system(size: 11, design: .monospaced))
+                                .frame(width: 78)
+                                .onSubmit {
+                                    if Color(hex: secondaryHexField) != nil {
+                                        state.accentSecondaryHex = secondaryHexField.uppercased()
+                                        secondaryColor = state.accentSecondaryColor
+                                    }
+                                }
+                            ColorPicker("", selection: $secondaryColor, supportsOpacity: false)
+                                .labelsHidden()
+                                .onChange(of: secondaryColor) { _, newColor in
+                                    let hex = newColor.toHex()
+                                    state.accentSecondaryHex = hex
+                                    secondaryHexField = hex
+                                }
+                        }
+
+                        RoundedRectangle(cornerRadius: 6)
+                            .fill(state.accentFill)
+                            .frame(height: 10)
+                            .overlay(RoundedRectangle(cornerRadius: 6).stroke(.white.opacity(0.2), lineWidth: 0.7))
+                    }
                 }
 
-                settingsHeader("Appearance & Liquid Glass")
+                settingsHeader("Appearance & Glass")
                 settingsCard {
                     SegmentedPillPicker(
                         options: [("System", "System"), ("Light", "Light"), ("Dark", "Dark")],
@@ -121,7 +153,7 @@ struct SettingsModuleView: View {
                     )
 
                     SegmentedPillPicker(
-                        options: [("Classic", "Classic"), ("Liquid Glass", "Liquid Glass")],
+                        options: [("Classic", "Classic"), ("Frosted Glass", "Frosted Glass"), ("Liquid Glass", "Liquid Glass")],
                         selection: $state.appearanceStyle,
                         accent: state.accentColor
                     )
@@ -213,6 +245,8 @@ struct SettingsModuleView: View {
         .onAppear {
             hexField = state.accentHex
             customColor = state.accentColor
+            secondaryHexField = state.accentSecondaryHex
+            secondaryColor = state.accentSecondaryColor
         }
     }
 

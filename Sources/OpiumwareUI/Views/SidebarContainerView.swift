@@ -13,6 +13,7 @@ struct SidebarContainerView: View {
     @State private var filterVerified: Bool = false
     @State private var musicTab: String = "Spotify"
     @State private var chatDraft: String = ""
+    @State private var sidebarDragStart: Double?
 
     var visibleModules: [SidebarModule] {
         SidebarModule.allCases.filter { mod in
@@ -27,15 +28,59 @@ struct SidebarContainerView: View {
     }
 
     var body: some View {
-        GlassCard {
-            if state.sidebarCollapsed {
-                collapsedRail
-            } else {
-                expandedSidebar
+        HStack(spacing: 0) {
+            if !state.sidebarCollapsed && state.sidebarSide == .right {
+                sidebarResizeHandle(invert: true)
+            }
+            GlassCard(liquidGlass: state.appearanceStyle == "Liquid Glass") {
+                if state.sidebarCollapsed {
+                    collapsedRail
+                } else {
+                    expandedSidebar
+                }
+            }
+            .frame(width: state.sidebarCollapsed ? 48 : CGFloat(state.sidebarWidth))
+            .animation(state.reduceMotion || state.isDraggingSplit ? nil : .easeInOut(duration: 0.18), value: state.sidebarCollapsed)
+
+            if !state.sidebarCollapsed && state.sidebarSide == .left {
+                sidebarResizeHandle(invert: false)
             }
         }
-        .frame(width: state.sidebarCollapsed ? 48 : 285)
-        .animation(state.reduceMotion ? nil : .easeInOut(duration: 0.18), value: state.sidebarCollapsed)
+    }
+
+    private func sidebarResizeHandle(invert: Bool) -> some View {
+        ZStack {
+            Color.clear
+            Capsule()
+                .fill(.white.opacity(0.18))
+                .frame(width: 3, height: 32)
+        }
+        .frame(width: 8)
+        .contentShape(Rectangle())
+        .onHover { inside in
+            if inside { NSCursor.resizeLeftRight.push() } else { NSCursor.pop() }
+        }
+        .gesture(
+            DragGesture(minimumDistance: 0, coordinateSpace: .global)
+                .onChanged { value in
+                    if sidebarDragStart == nil {
+                        sidebarDragStart = state.sidebarWidth
+                        state.isDraggingSplit = true
+                    }
+                    let base = sidebarDragStart ?? state.sidebarWidth
+                    let delta = invert ? -value.translation.width : value.translation.width
+                    var tx = Transaction()
+                    tx.disablesAnimations = true
+                    withTransaction(tx) {
+                        state.sidebarWidth = max(220, min(440, base + delta))
+                    }
+                }
+                .onEnded { _ in
+                    sidebarDragStart = nil
+                    state.isDraggingSplit = false
+                    state.sidebarWidth = state.sidebarWidth
+                }
+        )
     }
 
     private var collapsedRail: some View {
@@ -171,6 +216,66 @@ struct SidebarContainerView: View {
 
             ScrollView {
                 VStack(alignment: .leading, spacing: 2) {
+                    HStack {
+                        Text("Quick Scripts")
+                            .font(.system(size: 12.5, weight: .semibold))
+                            .foregroundStyle(state.accentColor)
+                        Spacer()
+                        Text("\(state.quickScripts.count)")
+                            .font(.system(size: 11))
+                            .foregroundStyle(.secondary)
+                    }
+                    .padding(.bottom, 3)
+
+                    if state.quickScripts.isEmpty {
+                        Text("Pin scripts with + Quick below")
+                            .font(.system(size: 11.5))
+                            .foregroundStyle(.secondary)
+                            .padding(.vertical, 4)
+                    } else {
+                        ForEach(state.quickScripts) { item in
+                            HStack(spacing: 6) {
+                                Image(systemName: "bolt.fill")
+                                    .font(.system(size: 11))
+                                    .foregroundStyle(state.accentColor)
+                                Text(item.name)
+                                    .font(.system(size: 13))
+                                    .lineLimit(1)
+                                Spacer()
+                                Button {
+                                    OpiumwareBridge.shared.execute(source: item.source, state: state)
+                                } label: {
+                                    Text("Run")
+                                        .font(.system(size: 11.5, weight: .semibold))
+                                        .padding(.horizontal, 12)
+                                        .padding(.vertical, 5)
+                                        .background(state.accentColor.opacity(0.32))
+                                        .clipShape(Capsule())
+                                        .contentShape(Capsule())
+                                }
+                                .buttonStyle(.plain)
+
+                                Button {
+                                    state.toggleQuickScript(name: item.name, path: item.path, source: item.source)
+                                } label: {
+                                    Image(systemName: "xmark")
+                                        .font(.system(size: 10, weight: .semibold))
+                                        .foregroundStyle(.secondary)
+                                        .frame(width: 24, height: 24)
+                                        .background(.white.opacity(0.06))
+                                        .clipShape(Circle())
+                                        .contentShape(Circle())
+                                }
+                                .buttonStyle(.plain)
+                                .help("Remove from Quick Scripts")
+                            }
+                            .padding(.vertical, 4)
+                            .padding(.horizontal, 4)
+                        }
+                    }
+
+                    Divider().opacity(0.2).padding(.vertical, 6)
+
                     Text("~/Opiumware")
                         .font(.system(size: 11.5, design: .monospaced))
                         .foregroundStyle(.secondary)
@@ -184,45 +289,6 @@ struct SidebarContainerView: View {
                         ForEach(state.workspaceTree) { node in
                             workspaceNodeView(node, depth: 0)
                         }
-                    }
-
-                    Divider().opacity(0.2).padding(.vertical, 6)
-
-                    HStack {
-                        Text("Quick Scripts")
-                            .font(.system(size: 12.5, weight: .semibold))
-                            .foregroundStyle(state.accentColor)
-                        Spacer()
-                        Text("\(state.quickScripts.count)")
-                            .font(.system(size: 11))
-                            .foregroundStyle(.secondary)
-                    }
-                    .padding(.bottom, 3)
-
-                    ForEach(state.quickScripts) { item in
-                        HStack(spacing: 8) {
-                            Image(systemName: "bolt.fill")
-                                .font(.system(size: 11))
-                                .foregroundStyle(state.accentColor)
-                            Text(item.name)
-                                .font(.system(size: 13))
-                                .lineLimit(1)
-                            Spacer()
-                            Button {
-                                OpiumwareBridge.shared.execute(source: item.source, state: state)
-                            } label: {
-                                Text("Run")
-                                    .font(.system(size: 11.5, weight: .semibold))
-                                    .padding(.horizontal, 12)
-                                    .padding(.vertical, 5)
-                                    .background(state.accentColor.opacity(0.32))
-                                    .clipShape(Capsule())
-                                    .contentShape(Capsule())
-                            }
-                            .buttonStyle(.plain)
-                        }
-                        .padding(.vertical, 4)
-                        .padding(.horizontal, 4)
                     }
                 }
             }

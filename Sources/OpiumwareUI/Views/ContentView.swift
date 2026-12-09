@@ -6,8 +6,22 @@ struct ContentView: View {
     var body: some View {
         ZStack {
             if state.appearanceStyle == "Liquid Glass" {
+                ZStack {
+                    FrostedGlassBackground(
+                        material: .hudWindow,
+                        transparency: state.glassTransparency
+                    )
+                    RadialGradient(
+                        colors: [state.accentColor.opacity(0.14), state.accentSecondaryColor.opacity(0.06), .clear],
+                        center: .topLeading,
+                        startRadius: 20,
+                        endRadius: 680
+                    )
+                }
+                .ignoresSafeArea()
+            } else if state.appearanceStyle == "Frosted Glass" {
                 FrostedGlassBackground(
-                    material: .hudWindow,
+                    material: .sidebar,
                     transparency: state.glassTransparency
                 )
                 .ignoresSafeArea()
@@ -77,69 +91,108 @@ struct ContentView: View {
     }
 
     private var topBar: some View {
-        HStack(spacing: 8) {
-            InlineTrafficLights()
+        ZStack {
+            HStack(spacing: 8) {
+                InlineTrafficLights()
 
-            Button {
-                state.commandPaletteOpen.toggle()
-            } label: {
-                FrostedPill {
-                    HStack(spacing: 6) {
-                        Image(systemName: "magnifyingglass")
-                            .font(.system(size: 11))
-                        Text("Search or run command")
-                            .font(.system(size: 11.5))
-                        Text("⌘K")
-                            .font(.system(size: 10.5))
-                            .foregroundStyle(.secondary)
+                Button {
+                    state.commandPaletteOpen.toggle()
+                } label: {
+                    FrostedPill {
+                        HStack(spacing: 6) {
+                            Image(systemName: "magnifyingglass")
+                                .font(.system(size: 11))
+                            Text("Search or run command")
+                                .font(.system(size: 11.5))
+                            Text("⌘K")
+                                .font(.system(size: 10.5))
+                                .foregroundStyle(.secondary)
+                        }
+                        .padding(.horizontal, 12)
+                        .padding(.vertical, 6)
                     }
-                    .padding(.horizontal, 12)
-                    .padding(.vertical, 6)
                 }
-            }
-            .buttonStyle(.plain)
-            .keyboardShortcut("k", modifiers: .command)
+                .buttonStyle(.plain)
+                .keyboardShortcut("k", modifiers: .command)
 
-            Button {
-                state.activeModule = .ai
-                state.sidebarCollapsed = false
-            } label: {
-                FrostedPill {
-                    Image(systemName: "mic")
-                        .font(.system(size: 11, weight: .semibold))
-                        .frame(width: 28, height: 28)
+                Button {
+                    state.activeModule = .ai
+                    state.sidebarCollapsed = false
+                } label: {
+                    FrostedPill {
+                        Image(systemName: "mic")
+                            .font(.system(size: 11, weight: .semibold))
+                            .frame(width: 28, height: 28)
+                    }
                 }
-            }
-            .buttonStyle(.plain)
+                .buttonStyle(.plain)
 
-            Button {
-                state.addNewTab()
-            } label: {
-                FrostedPill {
-                    Image(systemName: "plus")
-                        .font(.system(size: 11, weight: .semibold))
-                        .frame(width: 28, height: 28)
+                Button {
+                    state.addNewTab()
+                } label: {
+                    FrostedPill {
+                        Image(systemName: "plus")
+                            .font(.system(size: 11, weight: .semibold))
+                            .frame(width: 28, height: 28)
+                    }
                 }
+                .buttonStyle(.plain)
+
+                Spacer()
+
+                Button {
+                    if let tab = state.activeTab {
+                        OpiumwareBridge.shared.execute(source: tab.content, state: state)
+                    }
+                } label: {
+                    FrostedPill(tint: state.accentColor, tintOpacity: 0.42, borderTint: state.accentColor) {
+                        HStack(spacing: 5) {
+                            Image(systemName: "play.fill")
+                                .font(.system(size: 10))
+                            Text("Execute")
+                                .font(.system(size: 11.5, weight: .semibold))
+                        }
+                        .padding(.horizontal, 13)
+                        .padding(.vertical, 6)
+                        .background(state.colorStyle == "Gradient" ? AnyShapeStyle(state.accentFill.opacity(0.48)) : AnyShapeStyle(Color.clear))
+                    }
+                }
+                .buttonStyle(.plain)
+                .keyboardShortcut(.return, modifiers: .command)
+
+                Button {
+                    OpiumwareBridge.shared.probePort(state: state)
+                    state.showBanner("Probed port :\(state.executorPort)")
+                } label: {
+                    FrostedPill {
+                        Image(systemName: "cube.transparent")
+                            .font(.system(size: 11, weight: .semibold))
+                            .frame(width: 28, height: 28)
+                    }
+                }
+                .buttonStyle(.plain)
             }
-            .buttonStyle(.plain)
 
-            Spacer()
-
-            // Client Island Pill (Multi-Instance Selector)
+            // Centered Attachment Pill + Game Icon
             let connectedCount = state.clients.filter(\.isConnected).count
             let selectedCount = state.executeOnAllConnected ? connectedCount : state.clients.filter { $0.isSelected && $0.isConnected }.count
+            let activeClient = state.clients.first(where: { $0.port == state.executorPort }) ?? state.clients.first(where: { $0.isConnected && $0.isSelected })
             Button {
                 state.clientPopoverOpen.toggle()
                 OpiumwareBridge.shared.probeAllPorts(state: state)
             } label: {
                 FrostedPill {
                     HStack(spacing: 6) {
+                        Image(systemName: "gamecontroller.fill")
+                            .font(.system(size: 10.5))
+                            .foregroundStyle(connectedCount > 0 ? state.accentColor : .secondary)
                         Circle()
                             .fill(connectedCount > 0 ? Color.green : Color.orange)
                             .frame(width: 7, height: 7)
-                        Text(connectedCount > 1 ? "\(connectedCount) Clients (\(selectedCount) active)" : state.attachedClientName)
+                        Text(connectedCount > 1 ? "\(connectedCount) Accounts (\(selectedCount) active)" : (activeClient?.accountName.map { "@\($0) · \(state.attachedClientName)" } ?? state.attachedClientName))
                             .font(.system(size: 11.5, weight: .medium))
-                        Text(String(state.clients.first(where: { $0.isConnected && $0.isSelected })?.port ?? state.executorPort))
+                            .lineLimit(1)
+                        Text(String(activeClient?.port ?? state.executorPort))
                             .font(.system(size: 11, design: .monospaced))
                             .foregroundStyle(.secondary)
                         Image(systemName: "chevron.down")
@@ -154,7 +207,7 @@ struct ContentView: View {
             .popover(isPresented: $state.clientPopoverOpen, arrowEdge: .bottom) {
                 VStack(alignment: .leading, spacing: 8) {
                     HStack {
-                        Text("Multi-Instance Clients")
+                        Text("Multi-Instance Accounts")
                             .font(.system(size: 12, weight: .semibold))
                         Spacer()
                         Button {
@@ -176,9 +229,9 @@ struct ContentView: View {
                                 .fill(client.isConnected ? Color.green : Color.gray.opacity(0.45))
                                 .frame(width: 7, height: 7)
                             VStack(alignment: .leading, spacing: 1) {
-                                Text(client.name)
+                                Text(client.accountName.map { "@\($0) · \(client.name)" } ?? client.name)
                                     .font(.system(size: 12, weight: .medium))
-                                Text("Port \(String(client.port))\(client.placeID.map { " · Place \($0)" } ?? "") · \(client.isConnected ? "Connected" : "Offline")")
+                                Text("Port \(String(client.port))\(client.pid.map { " · PID \($0)" } ?? "")\(client.placeID.map { " · Place \($0)" } ?? "")")
                                     .font(.system(size: 10.5, design: .monospaced))
                                     .foregroundStyle(.secondary)
                             }
@@ -208,42 +261,8 @@ struct ContentView: View {
                     }
                 }
                 .padding(12)
-                .frame(width: 260)
+                .frame(width: 290)
             }
-
-            Spacer()
-
-            Button {
-                if let tab = state.activeTab {
-                    OpiumwareBridge.shared.execute(source: tab.content, state: state)
-                }
-            } label: {
-                FrostedPill(tint: state.accentColor, tintOpacity: 0.42, borderTint: state.accentColor) {
-                    HStack(spacing: 5) {
-                        Image(systemName: "play.fill")
-                            .font(.system(size: 10))
-                        Text("Execute")
-                            .font(.system(size: 11.5, weight: .semibold))
-                    }
-                    .padding(.horizontal, 13)
-                    .padding(.vertical, 6)
-                    .background(state.colorStyle == "Gradient" ? AnyShapeStyle(state.accentFill.opacity(0.35)) : AnyShapeStyle(Color.clear))
-                }
-            }
-            .buttonStyle(.plain)
-            .keyboardShortcut(.return, modifiers: .command)
-
-            Button {
-                OpiumwareBridge.shared.probePort(state: state)
-                state.showBanner("Probed port :\(state.executorPort)")
-            } label: {
-                FrostedPill {
-                    Image(systemName: "cube.transparent")
-                        .font(.system(size: 11, weight: .semibold))
-                        .frame(width: 28, height: 28)
-                }
-            }
-            .buttonStyle(.plain)
         }
         .frame(height: 34)
     }
@@ -252,47 +271,129 @@ struct ContentView: View {
         ZStack {
             Color.black.opacity(0.35)
                 .ignoresSafeArea()
+                .contentShape(Rectangle())
                 .onTapGesture { state.commandPaletteOpen = false }
 
             VStack(spacing: 8) {
-                TextField("Type a command or module...", text: $state.commandQuery)
-                    .textFieldStyle(.plain)
-                    .font(.system(size: 13))
-                    .padding(.horizontal, 10)
-            .padding(.bottom, 10)
-            .padding(.top, 10)
-            .ignoresSafeArea(.container, edges: .top)
+                HStack(spacing: 6) {
+                    Image(systemName: "magnifyingglass")
+                        .font(.system(size: 12))
+                        .foregroundStyle(.secondary)
+                    TextField("Search scripts, open tabs, or modules...", text: $state.commandQuery)
+                        .textFieldStyle(.plain)
+                        .font(.system(size: 13))
+                        .onExitCommand { state.commandPaletteOpen = false }
+                    Button {
+                        state.commandPaletteOpen = false
+                    } label: {
+                        Image(systemName: "xmark.circle.fill")
+                            .font(.system(size: 12))
+                            .foregroundStyle(.secondary)
+                    }
+                    .buttonStyle(.plain)
+                }
+                .padding(.horizontal, 10)
+                .padding(.top, 10)
 
                 Divider()
 
                 let q = state.commandQuery.trimmingCharacters(in: .whitespacesAndNewlines)
+                let matchingTabs = state.tabs.filter { q.isEmpty || $0.name.localizedCaseInsensitiveContains(q) || $0.content.localizedCaseInsensitiveContains(q) }
+                let matchingFiles = state.workspaceFiles.filter { q.isEmpty || $0.lastPathComponent.localizedCaseInsensitiveContains(q) }.prefix(8)
                 let mods = SidebarModule.allCases.filter { q.isEmpty || $0.title.localizedCaseInsensitiveContains(q) }
-                ForEach(mods) { mod in
-                    Button {
-                        state.activeModule = mod
-                        state.sidebarCollapsed = false
-                        state.commandPaletteOpen = false
-                    } label: {
-                        HStack {
-                            Image(systemName: mod.symbolName)
-                            Text("Open \(mod.title)")
-                            Spacer()
+
+                ScrollView {
+                    VStack(alignment: .leading, spacing: 2) {
+                        if !matchingTabs.isEmpty {
+                            Text("OPEN TABS")
+                                .font(.system(size: 9.5, weight: .semibold))
+                                .foregroundStyle(.secondary)
+                                .padding(.horizontal, 10)
+                                .padding(.top, 2)
+                            ForEach(matchingTabs) { tab in
+                                Button {
+                                    state.activeTabID = tab.id
+                                    state.commandPaletteOpen = false
+                                } label: {
+                                    HStack {
+                                        Image(systemName: "doc.plaintext")
+                                        Text(tab.name)
+                                        Spacer()
+                                        Text("Tab").font(.system(size: 10)).foregroundStyle(.secondary)
+                                    }
+                                    .padding(.horizontal, 10)
+                                    .padding(.vertical, 5)
+                                    .contentShape(Rectangle())
+                                }
+                                .buttonStyle(.plain)
+                            }
                         }
-                        .padding(.horizontal, 10)
-                        .padding(.vertical, 6)
-                        .contentShape(Rectangle())
+
+                        if !matchingFiles.isEmpty {
+                            Text("WORKSPACE SCRIPTS")
+                                .font(.system(size: 9.5, weight: .semibold))
+                                .foregroundStyle(.secondary)
+                                .padding(.horizontal, 10)
+                                .padding(.top, 4)
+                            ForEach(Array(matchingFiles), id: \.path) { url in
+                                Button {
+                                    state.openFile(url)
+                                    state.commandPaletteOpen = false
+                                } label: {
+                                    HStack {
+                                        Image(systemName: "doc.text")
+                                        Text(url.lastPathComponent)
+                                        Spacer()
+                                        Text(url.deletingLastPathComponent().lastPathComponent)
+                                            .font(.system(size: 10))
+                                            .foregroundStyle(.secondary)
+                                    }
+                                    .padding(.horizontal, 10)
+                                    .padding(.vertical, 5)
+                                    .contentShape(Rectangle())
+                                }
+                                .buttonStyle(.plain)
+                            }
+                        }
+
+                        if !mods.isEmpty {
+                            Text("MODULES")
+                                .font(.system(size: 9.5, weight: .semibold))
+                                .foregroundStyle(.secondary)
+                                .padding(.horizontal, 10)
+                                .padding(.top, 4)
+                            ForEach(mods) { mod in
+                                Button {
+                                    state.activeModule = mod
+                                    state.sidebarCollapsed = false
+                                    state.commandPaletteOpen = false
+                                } label: {
+                                    HStack {
+                                        Image(systemName: mod.symbolName)
+                                        Text("Open \(mod.title)")
+                                        Spacer()
+                                    }
+                                    .padding(.horizontal, 10)
+                                    .padding(.vertical, 5)
+                                    .contentShape(Rectangle())
+                                }
+                                .buttonStyle(.plain)
+                            }
+                        }
                     }
-                    .buttonStyle(.plain)
+                    .padding(.bottom, 8)
                 }
+                .frame(maxHeight: 280)
             }
-            .padding(.horizontal, 10)
-            .padding(.bottom, 10)
-            .padding(.top, 10)
-            .ignoresSafeArea(.container, edges: .top)
-            .frame(width: 380)
+            .frame(width: 420)
             .background(.ultraThinMaterial)
             .overlay(RoundedRectangle(cornerRadius: 14).stroke(.white.opacity(0.2), lineWidth: 1))
             .clipShape(RoundedRectangle(cornerRadius: 14))
+            .onExitCommand { state.commandPaletteOpen = false }
+        }
+        .onKeyPress(.escape) {
+            state.commandPaletteOpen = false
+            return .handled
         }
     }
 }

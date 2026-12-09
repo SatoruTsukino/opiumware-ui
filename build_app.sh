@@ -11,6 +11,9 @@ cp "$BIN_PATH" "$APP_DIR/Contents/MacOS/OpiumwareUI"
 if [ -d "$(dirname "$BIN_PATH")/OpiumwareUI_OpiumwareUI.bundle" ]; then
   cp -R "$(dirname "$BIN_PATH")/OpiumwareUI_OpiumwareUI.bundle" "$APP_DIR/Contents/Resources/"
 fi
+if [ -f "/Applications/Opiumware.app/Contents/Resources/OpiumwareIcon.icns" ]; then
+  cp "/Applications/Opiumware.app/Contents/Resources/OpiumwareIcon.icns" "$APP_DIR/Contents/Resources/OpiumwareIcon.icns"
+fi
 
 cat > "$APP_DIR/Contents/Info.plist" <<'PLIST'
 <?xml version="1.0" encoding="UTF-8"?>
@@ -18,6 +21,7 @@ cat > "$APP_DIR/Contents/Info.plist" <<'PLIST'
 <plist version="1.0">
 <dict>
   <key>CFBundleName</key><string>OpiumwareUI</string>
+  <key>CFBundleIconFile</key><string>OpiumwareIcon</string>
   <key>CFBundleIdentifier</key><string>com.satorutsukino.opiumware-ui</string>
   <key>CFBundleVersion</key><string>1.0.0</string>
   <key>CFBundleShortVersionString</key><string>1.0.0</string>

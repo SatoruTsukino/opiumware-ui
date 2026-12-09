@@ -8,24 +8,24 @@ struct EditorConsoleView: View {
         if state.threeColumnSplit {
             if state.sidebarSide == .left {
                 HStack(spacing: 0) {
-                    GlassCard { editorPane }
+                    GlassCard(liquidGlass: state.appearanceStyle == "Liquid Glass") { editorPane }
                     horizontalResizeHandle(invert: true)
-                    GlassCard { ConsolePanelView(state: state, isPopout: false) }
+                    GlassCard(liquidGlass: state.appearanceStyle == "Liquid Glass") { ConsolePanelView(state: state, isPopout: false) }
                         .frame(width: CGFloat(state.consoleWidth))
                 }
             } else {
                 HStack(spacing: 0) {
-                    GlassCard { ConsolePanelView(state: state, isPopout: false) }
+                    GlassCard(liquidGlass: state.appearanceStyle == "Liquid Glass") { ConsolePanelView(state: state, isPopout: false) }
                         .frame(width: CGFloat(state.consoleWidth))
                     horizontalResizeHandle(invert: false)
-                    GlassCard { editorPane }
+                    GlassCard(liquidGlass: state.appearanceStyle == "Liquid Glass") { editorPane }
                 }
             }
         } else {
             VStack(spacing: 0) {
-                GlassCard { editorPane }
+                GlassCard(liquidGlass: state.appearanceStyle == "Liquid Glass") { editorPane }
                 verticalResizeHandle
-                GlassCard { ConsolePanelView(state: state, isPopout: false) }
+                GlassCard(liquidGlass: state.appearanceStyle == "Liquid Glass") { ConsolePanelView(state: state, isPopout: false) }
                     .frame(height: CGFloat(state.consoleHeight))
             }
         }
@@ -44,14 +44,25 @@ struct EditorConsoleView: View {
             if inside { NSCursor.resizeLeftRight.push() } else { NSCursor.pop() }
         }
         .gesture(
-            DragGesture(minimumDistance: 1)
+            DragGesture(minimumDistance: 0, coordinateSpace: .global)
                 .onChanged { value in
-                    if dragStartSize == nil { dragStartSize = state.consoleWidth }
+                    if dragStartSize == nil {
+                        dragStartSize = state.consoleWidth
+                        state.isDraggingSplit = true
+                    }
                     let base = dragStartSize ?? state.consoleWidth
                     let delta = invert ? -value.translation.width : value.translation.width
-                    state.consoleWidth = max(220, min(520, base + delta))
+                    var tx = Transaction()
+                    tx.disablesAnimations = true
+                    withTransaction(tx) {
+                        state.consoleWidth = max(220, min(520, base + delta))
+                    }
                 }
-                .onEnded { _ in dragStartSize = nil }
+                .onEnded { _ in
+                    dragStartSize = nil
+                    state.isDraggingSplit = false
+                    state.consoleWidth = state.consoleWidth
+                }
         )
     }
 
@@ -68,13 +79,24 @@ struct EditorConsoleView: View {
             if inside { NSCursor.resizeUpDown.push() } else { NSCursor.pop() }
         }
         .gesture(
-            DragGesture(minimumDistance: 1)
+            DragGesture(minimumDistance: 0, coordinateSpace: .global)
                 .onChanged { value in
-                    if dragStartSize == nil { dragStartSize = state.consoleHeight }
+                    if dragStartSize == nil {
+                        dragStartSize = state.consoleHeight
+                        state.isDraggingSplit = true
+                    }
                     let base = dragStartSize ?? state.consoleHeight
-                    state.consoleHeight = max(120, min(420, base - value.translation.height))
+                    var tx = Transaction()
+                    tx.disablesAnimations = true
+                    withTransaction(tx) {
+                        state.consoleHeight = max(120, min(420, base - value.translation.height))
+                    }
                 }
-                .onEnded { _ in dragStartSize = nil }
+                .onEnded { _ in
+                    dragStartSize = nil
+                    state.isDraggingSplit = false
+                    state.consoleHeight = state.consoleHeight
+                }
         )
     }
 

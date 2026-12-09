@@ -5,9 +5,21 @@ import SwiftUI
 final class AppDelegate: NSObject, NSApplicationDelegate {
     let state = AppState()
     let menuBar = MenuBarController()
+    private var keyMonitor: Any?
 
     func applicationDidFinishLaunching(_ notification: Notification) {
         menuBar.setup(state: state)
+        keyMonitor = NSEvent.addLocalMonitorForEvents(matching: .keyDown) { [weak self] event in
+            guard let self else { return event }
+            let mods = event.modifierFlags.intersection(.deviceIndependentFlagsMask)
+            if mods == .command, event.charactersIgnoringModifiers?.lowercased() == "w" {
+                if let tab = self.state.activeTab {
+                    self.state.closeTab(tab)
+                    return nil
+                }
+            }
+            return event
+        }
     }
 }
 

@@ -105,26 +105,40 @@ struct InlineTrafficLights: View {
 struct GlassCard<Content: View>: View {
     var cornerRadius: CGFloat = 14
     var tintOpacity: Double = 0.56
+    var liquidGlass: Bool = true
     @ViewBuilder var content: () -> Content
 
     var body: some View {
         content()
             .background(
-                RoundedRectangle(cornerRadius: cornerRadius)
-                    .fill(Color(red: 0.11, green: 0.10, blue: 0.14).opacity(tintOpacity))
+                ZStack {
+                    RoundedRectangle(cornerRadius: cornerRadius)
+                        .fill(Color(red: 0.11, green: 0.10, blue: 0.14).opacity(liquidGlass ? max(0.32, tintOpacity - 0.14) : tintOpacity))
+                    if liquidGlass {
+                        RoundedRectangle(cornerRadius: cornerRadius)
+                            .fill(
+                                LinearGradient(
+                                    colors: [.white.opacity(0.11), .clear, .white.opacity(0.03)],
+                                    startPoint: .topLeading,
+                                    endPoint: .bottomTrailing
+                                )
+                            )
+                    }
+                }
             )
             .overlay(
                 RoundedRectangle(cornerRadius: cornerRadius)
                     .stroke(
                         LinearGradient(
-                            colors: [.white.opacity(0.22), .white.opacity(0.07)],
+                            colors: [.white.opacity(liquidGlass ? 0.34 : 0.22), .white.opacity(0.06), .white.opacity(liquidGlass ? 0.16 : 0.07)],
                             startPoint: .topLeading,
                             endPoint: .bottomTrailing
                         ),
-                        lineWidth: 1
+                        lineWidth: liquidGlass ? 1.15 : 1
                     )
             )
             .clipShape(RoundedRectangle(cornerRadius: cornerRadius))
+            .shadow(color: .black.opacity(liquidGlass ? 0.22 : 0.1), radius: liquidGlass ? 10 : 4, y: 3)
     }
 }
 

@@ -58,20 +58,6 @@ final class OpiumwareMCPTransport: @unchecked Sendable {
         }
         if !needsStart { return }
 
-        // Ensure Opiumware.app is running so --mcp has an active host
-        await MainActor.run {
-            let running = NSWorkspace.shared.runningApplications.contains {
-                $0.bundleIdentifier == "com.opiumware.ui" || ($0.executableURL?.path == Self.binaryPath)
-            }
-            if !running {
-                let appURL = URL(fileURLWithPath: "/Applications/Opiumware.app")
-                let cfg = NSWorkspace.OpenConfiguration()
-                cfg.activates = false
-                cfg.hides = true
-                NSWorkspace.shared.openApplication(at: appURL, configuration: cfg)
-            }
-        }
-
         queue.sync {
             if process?.isRunning == true {
                 process?.terminate()
@@ -255,6 +241,9 @@ final class OpiumwareBridge {
             let scanned = await Task.detached(priority: .utility) {
                 Self.scanListeningExecutorPorts()
             }.value
+            let accountByPID = await Task.detached(priority: .utility) {
+                Self.resolveAccountNames()
+            }.value
 
             var mcpPorts: [Int] = []
             var game: String?
@@ -284,9 +273,12 @@ final class OpiumwareBridge {
             for (idx, item) in portPIDs.enumerated() {
                 let existing = state.clients.first(where: { $0.port == item.port })
                 let pid = item.pid ?? (idx < robloxApps.count ? robloxApps[idx].processIdentifier : nil)
+                let acct = pid.flatMap { accountByPID[$0] } ?? accountByPID[0]
                 let label: String
                 if idx == 0, let game, !game.isEmpty {
                     label = game
+                } else if let acct, !acct.isEmpty {
+                    label = "@\(acct)"
                 } else if let pid {
                     label = "RobloxPlayer (\(pid))"
                 } else {
@@ -295,6 +287,7 @@ final class OpiumwareBridge {
                 nextClients.append(ExecutorClient(
                     port: item.port,
                     name: label,
+                    accountName: acct,
                     pid: pid,
                     placeID: idx == 0 && placeID?.isEmpty == false ? placeID : existing?.placeID,
                     isConnected: true,
@@ -343,11 +336,20 @@ final class OpiumwareBridge {
             if inspState == "connected" {
                 state.inspectionConnected = true
                 state.inspectionStatusText = "Connected"
+            } else if activePortSet.isEmpty || !activePortSet.contains(state.inspectionPort) {
+                if state.inspectionConnected {
+                    state.inspectionPollTask?.cancel()
+                    state.inspectionPollTask = nil
+                    state.inspectionNodes = []
+                    state.inspectionProperties = []
+                    state.selectedInspectionNode = nil
+                    state.appendLog(.info, "Inspection disconnected (Roblox closed)")
+                }
+                state.inspectionConnected = false
+                state.inspectionConnecting = false
+                state.inspectionStatusText = "Disconnected"
             } else if !state.inspectionConnected && !state.inspectionConnecting {
                 state.inspectionStatusText = inspState.capitalized
-            } else if !activePortSet.isEmpty && !activePortSet.contains(state.inspectionPort) && !state.inspectionConnecting {
-                state.inspectionConnected = false
-                state.inspectionStatusText = "Disconnected"
             }
         }
     }
@@ -377,6 +379,54 @@ final class OpiumwareBridge {
             }
         }
         return results
+    }
+
+    nonisolated private static func resolveAccountNames() -> [Int32: String] {
+        var map: [Int32: String] = [:]
+        let home = FileManager.default.homeDirectoryForCurrentUser
+
+        // Fallback default account from ~/Opiumware/account.json
+        let acctURL = home.appendingPathComponent("Opiumware/account.json")
+        if let data = try? Data(contentsOf: acctURL),
+           let json = try? JSONSerialization.jsonObject(with: data) as? [String: Any] {
+            if let user = (json["username"] as? String) ?? (json["Username"] as? String) ?? (json["name"] as? String), !user.isEmpty {
+                map[0] = user
+            }
+        }
+
+        // Per-PID Roblox logs in ~/Library/Logs/Roblox/
+        let logsDir = home.appendingPathComponent("Library/Logs/Roblox")
+        if let files = try? FileManager.default.contentsOfDirectory(at: logsDir, includingPropertiesForKeys: [.contentModificationDateKey], options: [.skipsHiddenFiles]) {
+            let recent = files
+                .filter { $0.pathExtension == "log" }
+                .sorted {
+                    let d1 = (try? $0.resourceValues(forKeys: [.contentModificationDateKey]).contentModificationDate) ?? .distantPast
+                    let d2 = (try? $1.resourceValues(forKeys: [.contentModificationDateKey]).contentModificationDate) ?? .distantPast
+                    return d1 > d2
+                }
+                .prefix(8)
+            for url in recent {
+                guard let text = try? String(contentsOf: url, encoding: .utf8) else { continue }
+                var pid: Int32?
+                var user: String?
+                for line in text.split(separator: "\n").prefix(120) {
+                    let s = String(line)
+                    if pid == nil, let r = s.range(of: "PID=") {
+                        let tail = s[r.upperBound...].prefix { $0.isNumber }
+                        pid = Int32(tail)
+                    }
+                    if user == nil, let r = s.range(of: "\"UserName\":\"") {
+                        let tail = s[r.upperBound...]
+                        if let end = tail.firstIndex(of: "\"") { user = String(tail[..<end]) }
+                    } else if user == nil, let r = s.range(of: "PlayerName:") {
+                        let tail = s[r.upperBound...].trimmingCharacters(in: .whitespaces)
+                        if let first = tail.split(separator: " ").first { user = String(first) }
+                    }
+                }
+                if let pid, let user, !user.isEmpty { map[pid] = user }
+            }
+        }
+        return map
     }
 
     private func runAutoexec(port: Int, state: AppState) async {

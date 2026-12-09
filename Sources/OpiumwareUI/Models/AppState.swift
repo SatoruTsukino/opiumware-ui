@@ -123,6 +123,7 @@ struct ExecutorClient: Identifiable, Equatable {
     var id: Int { port }
     let port: Int
     var name: String
+    var accountName: String?
     var pid: Int32?
     var placeID: String?
     var isConnected: Bool
@@ -163,8 +164,10 @@ struct ConsoleEntry: Identifiable {
 final class AppState {
     // Layout & Sidebar
     var threeColumnSplit: Bool = true { didSet { save("threeColumnSplit", threeColumnSplit) } }
-    var consoleWidth: Double = 285 { didSet { save("consoleWidth", consoleWidth) } }
-    var consoleHeight: Double = 185 { didSet { save("consoleHeight", consoleHeight) } }
+    var isDraggingSplit: Bool = false
+    var sidebarWidth: Double = 285 { didSet { if !isDraggingSplit { save("sidebarWidth", sidebarWidth) } } }
+    var consoleWidth: Double = 285 { didSet { if !isDraggingSplit { save("consoleWidth", consoleWidth) } } }
+    var consoleHeight: Double = 185 { didSet { if !isDraggingSplit { save("consoleHeight", consoleHeight) } } }
     var sidebarSide: SidebarSide = .left { didSet { save("sidebarSide", sidebarSide.rawValue) } }
     var sidebarButtonsPosition: SidebarButtonsPosition = .top { didSet { save("sidebarButtonsPosition", sidebarButtonsPosition.rawValue) } }
     var sidebarCollapsed: Bool = false { didSet { save("sidebarCollapsed", sidebarCollapsed) } }
@@ -176,6 +179,7 @@ final class AppState {
     // Theme & Appearance
     var colorStyle: String = "Solid" { didSet { saveOpiumwarePref("opiumware.accentStyle", colorStyle.lowercased()) } }
     var accentHex: String = "#AF65AC" { didSet { save("accentHex", accentHex); saveOpiumwarePref("opiumware.accentColor", accentHex) } }
+    var accentSecondaryHex: String = "#6366F1" { didSet { save("accentSecondaryHex", accentSecondaryHex); saveOpiumwarePref("opiumware.accentSecondaryColor", accentSecondaryHex) } }
     var colorSchemePref: String = "System" { didSet { saveOpiumwarePref("opiumware.colorScheme", colorSchemePref.lowercased()) } }
     var appearanceStyle: String = "Liquid Glass" { didSet { saveOpiumwarePref("opiumware.glassThemeEnabled", appearanceStyle == "Liquid Glass") } }
     var glassTransparency: Double = 0.51 { didSet { save("glassTransparency", glassTransparency); saveOpiumwarePref("opiumware.glassTransparency", glassTransparency) } }
@@ -302,10 +306,11 @@ final class AppState {
     private var lastLogURL: URL?
 
     var accentColor: Color { Color(hex: accentHex) ?? Color(red: 0.686, green: 0.396, blue: 0.675) }
+    var accentSecondaryColor: Color { Color(hex: accentSecondaryHex) ?? Color(red: 0.388, green: 0.400, blue: 0.945) }
     var accentFill: LinearGradient {
         if colorStyle == "Gradient" {
             return LinearGradient(
-                colors: [accentColor, accentColor.opacity(0.68)],
+                colors: [accentColor, accentSecondaryColor],
                 startPoint: .topLeading,
                 endPoint: .bottomTrailing
             )
