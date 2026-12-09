@@ -388,15 +388,8 @@ struct SidebarContainerView: View {
     }
 
     private var libraryView: some View {
-        let scripts: [(name: String, game: String, views: String, tags: [String], source: String, code: String)] = [
-            ("Infinite Yield FE", "Universal Admin", "142.8k", ["Keyless", "Universal", "Verified"], "ScriptBlox", "loadstring(game:HttpGet('https://raw.githubusercontent.com/EdgeIY/infiniteyield/master/source'))()"),
-            ("Dex++ Explorer", "Instance Inspector", "89.4k", ["Keyless", "Universal", "Built-in"], "Rscripts", "-- Dex++ Explorer"),
-            ("SimpleSpy V3", "RemoteEvent Spy", "64.1k", ["Keyless", "Universal", "Verified"], "ScriptBlox", "loadstring(game:HttpGet('https://raw.githubusercontent.com/exxtremestuffs/SimpleSpySource/master/SimpleSpy.lua'))()"),
-            ("BEST KEYLESS INSTA KILL", "[UPD3] Anime Pixel Legends", "26", ["Keyless", "Auto Farm"], "Rscripts", "-- Anime Pixel Legends")
-        ]
-        let filtered = scripts.filter { item in
+        let filtered = state.libraryScripts.filter { item in
             (librarySource == "All" || item.source == librarySource) &&
-            (libraryQuery.isEmpty || item.name.localizedCaseInsensitiveContains(libraryQuery) || item.game.localizedCaseInsensitiveContains(libraryQuery)) &&
             (!filterKeyless || item.tags.contains("Keyless")) &&
             (!filterUniversal || item.tags.contains("Universal")) &&
             (!filterVerified || item.tags.contains("Verified"))
@@ -406,9 +399,22 @@ struct SidebarContainerView: View {
             HStack {
                 Text("Script Library").font(.system(size: 13, weight: .semibold))
                 Spacer()
-                Text("\(filtered.count) results")
-                    .font(.system(size: 10.5))
-                    .foregroundStyle(.secondary)
+                if state.libraryLoading {
+                    ProgressView().controlSize(.small)
+                } else {
+                    Text("\(filtered.count) results")
+                        .font(.system(size: 10.5))
+                        .foregroundStyle(.secondary)
+                }
+                Button {
+                    OpiumwareBridge.shared.fetchLibraryScripts(query: libraryQuery, source: librarySource, sort: librarySort, state: state)
+                } label: {
+                    Image(systemName: "arrow.clockwise")
+                        .font(.system(size: 11))
+                        .padding(4)
+                        .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
             }
 
             HStack(spacing: 6) {
@@ -418,6 +424,20 @@ struct SidebarContainerView: View {
                 TextField("Search scripts", text: $libraryQuery)
                     .textFieldStyle(.plain)
                     .font(.system(size: 11.5))
+                    .onSubmit {
+                        OpiumwareBridge.shared.fetchLibraryScripts(query: libraryQuery, source: librarySource, sort: librarySort, state: state)
+                    }
+                if !libraryQuery.isEmpty {
+                    Button {
+                        libraryQuery = ""
+                        OpiumwareBridge.shared.fetchLibraryScripts(query: "", source: librarySource, sort: librarySort, state: state)
+                    } label: {
+                        Image(systemName: "xmark.circle.fill")
+                            .font(.system(size: 11))
+                            .foregroundStyle(.secondary)
+                    }
+                    .buttonStyle(.plain)
+                }
             }
             .padding(.horizontal, 9)
             .padding(.vertical, 6)
@@ -430,6 +450,9 @@ struct SidebarContainerView: View {
                 selection: $librarySource,
                 accent: state.accentColor
             )
+            .onChange(of: librarySource) { _, newVal in
+                OpiumwareBridge.shared.fetchLibraryScripts(query: libraryQuery, source: newVal, sort: librarySort, state: state)
+            }
 
             HStack(spacing: 6) {
                 Menu {
@@ -448,6 +471,9 @@ struct SidebarContainerView: View {
                     .clipShape(RoundedRectangle(cornerRadius: 7))
                 }
                 .menuStyle(.borderlessButton)
+                .onChange(of: librarySort) { _, newVal in
+                    OpiumwareBridge.shared.fetchLibraryScripts(query: libraryQuery, source: librarySource, sort: newVal, state: state)
+                }
 
                 Spacer()
 
@@ -474,12 +500,23 @@ struct SidebarContainerView: View {
                 }
             }
 
+            if let err = state.libraryError, filtered.isEmpty {
+                Text(err)
+                    .font(.system(size: 10.5))
+                    .foregroundStyle(.orange)
+            }
+
             ScrollView {
-                VStack(spacing: 8) {
-                    ForEach(filtered, id: \.name) { item in
-                        libraryCard(name: item.name, game: item.game, views: item.views, tags: item.tags, code: item.code)
+                LazyVStack(spacing: 8) {
+                    ForEach(filtered) { item in
+                        libraryCard(item)
                     }
                 }
+            }
+        }
+        .onAppear {
+            if state.libraryScripts.isEmpty && !state.libraryLoading {
+                OpiumwareBridge.shared.fetchLibraryScripts(query: libraryQuery, source: librarySource, sort: librarySort, state: state)
             }
         }
     }
@@ -500,25 +537,32 @@ struct SidebarContainerView: View {
         .buttonStyle(.plain)
     }
 
-    private func libraryCard(name: String, game: String, views: String, tags: [String], code: String) -> some View {
-        let pinned = state.isPinnedToQuickMenu(name)
+    private func libraryCard(_ item: LibraryScript) -> some View {
+        let pinned = state.isPinnedToQuickMenu(item.name)
         return VStack(alignment: .leading, spacing: 6) {
             HStack {
-                Text(name).font(.system(size: 11.5, weight: .semibold)).lineLimit(1)
+                Text(item.name).font(.system(size: 12, weight: .semibold)).lineLimit(1)
                 Spacer()
                 HStack(spacing: 3) {
                     Image(systemName: "eye").font(.system(size: 9.5))
-                    Text(views).font(.system(size: 10))
+                    Text(item.viewsText).font(.system(size: 10))
                 }
                 .foregroundStyle(.secondary)
             }
 
-            Text(game)
-                .font(.system(size: 10.5))
-                .foregroundStyle(.secondary)
+            HStack {
+                Text(item.game)
+                    .font(.system(size: 10.5))
+                    .foregroundStyle(.secondary)
+                    .lineLimit(1)
+                Spacer()
+                Text(item.source)
+                    .font(.system(size: 9.5, weight: .medium))
+                    .foregroundStyle(.secondary)
+            }
 
             HStack(spacing: 4) {
-                ForEach(tags, id: \.self) { tag in
+                ForEach(item.tags, id: \.self) { tag in
                     Text(tag)
                         .font(.system(size: 9.5, weight: .medium))
                         .padding(.horizontal, 6)
@@ -530,17 +574,32 @@ struct SidebarContainerView: View {
             }
 
             HStack(spacing: 6) {
-                Button("Load") {
-                    let tab = EditorTab(name: "\(name).luau", path: "hub://\(name)", content: code)
-                    state.tabs.append(tab)
-                    state.activeTabID = tab.id
+                Button("Run") {
+                    Task {
+                        let code = await OpiumwareBridge.shared.resolveLibraryCode(item)
+                        OpiumwareBridge.shared.execute(source: code, state: state)
+                    }
                 }
                 .buttonStyle(.borderedProminent)
                 .tint(state.accentColor)
                 .controlSize(.small)
 
+                Button("Load") {
+                    Task {
+                        let code = await OpiumwareBridge.shared.resolveLibraryCode(item)
+                        let tab = EditorTab(name: "\(item.name).luau", path: "hub://\(item.name)", content: code)
+                        state.tabs.append(tab)
+                        state.activeTabID = tab.id
+                    }
+                }
+                .buttonStyle(.bordered)
+                .controlSize(.small)
+
                 Button(pinned ? "Pinned" : "+ Quick") {
-                    state.toggleQuickScript(name: name, path: "hub://\(name)", source: code)
+                    Task {
+                        let code = await OpiumwareBridge.shared.resolveLibraryCode(item)
+                        state.toggleQuickScript(name: item.name, path: "hub://\(item.name)", source: code)
+                    }
                 }
                 .buttonStyle(.bordered)
                 .controlSize(.small)

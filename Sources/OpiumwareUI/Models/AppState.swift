@@ -40,6 +40,19 @@ struct GlobalChatMessage: Identifiable {
     let isSelf: Bool
 }
 
+struct LibraryScript: Identifiable {
+    let id: String
+    let name: String
+    let game: String
+    let views: Int
+    let viewsText: String
+    let tags: [String]
+    let source: String
+    let slug: String
+    let rawURL: String?
+    let code: String?
+}
+
 enum SidebarSide: String, CaseIterable, Codable {
     case left = "Left"
     case right = "Right"
@@ -270,6 +283,9 @@ final class AppState {
     var enabledLogLevels: Set<ConsoleEntry.Level> = Set(ConsoleEntry.Level.allCases)
     var consoleEntries: [ConsoleEntry] = []
     var problems: [String] = []
+    var libraryScripts: [LibraryScript] = []
+    var libraryLoading: Bool = false
+    var libraryError: String?
     var quickScripts: [QuickScriptItem] = [] {
         didSet {
             if let data = try? JSONEncoder().encode(quickScripts) {

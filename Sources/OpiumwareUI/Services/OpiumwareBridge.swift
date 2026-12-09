@@ -412,6 +412,169 @@ final class OpiumwareBridge {
         }
     }
 
+    // MARK: - Script Library (ScriptBlox + Rscripts)
+
+    func fetchLibraryScripts(query: String, source: String, sort: String, state: AppState) {
+        state.libraryLoading = true
+        state.libraryError = nil
+        let trimmed = query.trimmingCharacters(in: .whitespacesAndNewlines)
+
+        Task {
+            var collected: [LibraryScript] = []
+            var errors: [String] = []
+
+            if source == "All" || source == "ScriptBlox" {
+                do {
+                    let sb = try await Self.fetchScriptBlox(query: trimmed)
+                    collected.append(contentsOf: sb)
+                } catch {
+                    errors.append("ScriptBlox: \(error.localizedDescription)")
+                }
+            }
+
+            if source == "All" || source == "Rscripts" {
+                do {
+                    let rs = try await Self.fetchRscripts(query: trimmed)
+                    collected.append(contentsOf: rs)
+                } catch {
+                    errors.append("Rscripts: \(error.localizedDescription)")
+                }
+            }
+
+            if sort == "Most Viewed" {
+                collected.sort { $0.views > $1.views }
+            }
+
+            state.libraryScripts = collected
+            state.libraryLoading = false
+            if collected.isEmpty && !errors.isEmpty {
+                state.libraryError = errors.joined(separator: " · ")
+            }
+        }
+    }
+
+    func resolveLibraryCode(_ item: LibraryScript) async -> String {
+        if let code = item.code, !code.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+            return code
+        }
+        if item.source == "ScriptBlox", !item.slug.isEmpty,
+           let encoded = item.slug.addingPercentEncoding(withAllowedCharacters: .urlPathAllowed),
+           let url = URL(string: "https://scriptblox.com/api/script/\(encoded)") {
+            var req = URLRequest(url: url, timeoutInterval: 10)
+            req.setValue("OpiumwareUI/1.0", forHTTPHeaderField: "User-Agent")
+            if let (data, _) = try? await URLSession.shared.data(for: req),
+               let json = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
+               let scriptObj = json["script"] as? [String: Any],
+               let code = scriptObj["script"] as? String {
+                return code
+            }
+        }
+        if let raw = item.rawURL, let url = URL(string: raw) {
+            var req = URLRequest(url: url, timeoutInterval: 10)
+            req.setValue("OpiumwareUI/1.0", forHTTPHeaderField: "User-Agent")
+            if let (data, _) = try? await URLSession.shared.data(for: req),
+               let text = String(data: data, encoding: .utf8), !text.isEmpty {
+                return text
+            }
+        }
+        return "-- Failed to fetch script source for \(item.name)"
+    }
+
+    nonisolated private static func fetchScriptBlox(query: String) async throws -> [LibraryScript] {
+        let urlStr: String
+        if query.isEmpty {
+            urlStr = "https://scriptblox.com/api/script/fetch?page=1"
+        } else {
+            let q = query.addingPercentEncoding(withAllowedCharacters: .urlQueryAllowed) ?? query
+            urlStr = "https://scriptblox.com/api/script/search?q=\(q)&page=1"
+        }
+        guard let url = URL(string: urlStr) else { return [] }
+        var req = URLRequest(url: url, timeoutInterval: 10)
+        req.setValue("OpiumwareUI/1.0", forHTTPHeaderField: "User-Agent")
+        let (data, _) = try await URLSession.shared.data(for: req)
+        guard let root = try JSONSerialization.jsonObject(with: data) as? [String: Any],
+              let result = root["result"] as? [String: Any],
+              let arr = result["scripts"] as? [[String: Any]] else { return [] }
+
+        return arr.compactMap { obj in
+            guard let id = obj["_id"] as? String,
+                  let title = obj["title"] as? String else { return nil }
+            let gameObj = obj["game"] as? [String: Any]
+            let gameName = (gameObj?["name"] as? String) ?? "Universal"
+            let views = obj["views"] as? Int ?? 0
+            let verified = obj["verified"] as? Bool ?? false
+            let hasKey = obj["key"] as? Bool ?? false
+            let isUniversal = obj["isUniversal"] as? Bool ?? false
+            let slug = obj["slug"] as? String ?? ""
+            let code = obj["script"] as? String
+            var tags: [String] = []
+            if !hasKey { tags.append("Keyless") }
+            if isUniversal { tags.append("Universal") }
+            if verified { tags.append("Verified") }
+            if tags.isEmpty { tags.append("ScriptBlox") }
+            return LibraryScript(
+                id: "sb-\(id)",
+                name: title,
+                game: gameName,
+                views: views,
+                viewsText: formatViews(views),
+                tags: tags,
+                source: "ScriptBlox",
+                slug: slug,
+                rawURL: nil,
+                code: code
+            )
+        }
+    }
+
+    nonisolated private static func fetchRscripts(query: String) async throws -> [LibraryScript] {
+        var urlStr = "https://rscripts.net/api/v2/scripts?page=1&orderBy=date&sort=desc"
+        if !query.isEmpty {
+            let q = query.addingPercentEncoding(withAllowedCharacters: .urlQueryAllowed) ?? query
+            urlStr += "&q=\(q)"
+        }
+        guard let url = URL(string: urlStr) else { return [] }
+        var req = URLRequest(url: url, timeoutInterval: 10)
+        req.setValue("OpiumwareUI/1.0", forHTTPHeaderField: "User-Agent")
+        let (data, _) = try await URLSession.shared.data(for: req)
+        guard let root = try JSONSerialization.jsonObject(with: data) as? [String: Any],
+              let arr = root["scripts"] as? [[String: Any]] else { return [] }
+
+        return arr.compactMap { obj in
+            guard let id = obj["_id"] as? String,
+                  let title = obj["title"] as? String else { return nil }
+            let gameObj = obj["game"] as? [String: Any]
+            let gameName = (gameObj?["title"] as? String) ?? (gameObj?["name"] as? String) ?? "Roblox"
+            let views = obj["views"] as? Int ?? 0
+            let keySystem = obj["keySystem"] as? Bool ?? false
+            let mobileReady = obj["mobileReady"] as? Bool ?? false
+            let rawScript = obj["rawScript"] as? String
+            let code = obj["script"] as? String
+            var tags: [String] = []
+            if !keySystem { tags.append("Keyless") }
+            if mobileReady { tags.append("Universal") }
+            if tags.isEmpty { tags.append("Rscripts") }
+            return LibraryScript(
+                id: "rs-\(id)",
+                name: title,
+                game: gameName,
+                views: views,
+                viewsText: formatViews(views),
+                tags: tags,
+                source: "Rscripts",
+                slug: obj["slug"] as? String ?? "",
+                rawURL: rawScript,
+                code: code
+            )
+        }
+    }
+
+    nonisolated private static func formatViews(_ views: Int) -> String {
+        if views >= 1_000_000 { return String(format: "%.1fM", Double(views) / 1_000_000) }
+        if views >= 1_000 { return String(format: "%.1fk", Double(views) / 1_000) }
+        return "\(views)"
+    }
+
     // MARK: - Live Inspection via OpiumwareV3 --mcp
 
     func connectInspection(state: AppState) {
