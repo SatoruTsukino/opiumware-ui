@@ -91,89 +91,58 @@ struct ContentView: View {
     }
 
     private var topBar: some View {
-        ZStack {
-            HStack(spacing: 10) {
-                InlineTrafficLights()
+        HStack(spacing: 8) {
+            InlineTrafficLights()
 
-                Button {
-                    state.commandPaletteOpen.toggle()
-                } label: {
-                    FrostedPill {
-                        HStack(spacing: 7) {
-                            Image(systemName: "magnifyingglass")
-                                .font(.system(size: 13))
-                            Text("Search or run command")
-                                .font(.system(size: 13, weight: .medium))
-                            Text("⌘K")
-                                .font(.system(size: 12))
-                                .foregroundStyle(.secondary)
-                        }
-                        .padding(.horizontal, 15)
-                        .padding(.vertical, 8)
+            Button {
+                state.commandPaletteOpen.toggle()
+            } label: {
+                FrostedPill {
+                    HStack(spacing: 6) {
+                        Image(systemName: "magnifyingglass")
+                            .font(.system(size: 13))
+                        Text("Search or run command")
+                            .font(.system(size: 13, weight: .medium))
+                            .lineLimit(1)
+                            .truncationMode(.tail)
+                        Text("⌘K")
+                            .font(.system(size: 12))
+                            .foregroundStyle(.secondary)
+                            .fixedSize()
                     }
+                    .padding(.horizontal, 14)
+                    .padding(.vertical, 8)
                 }
-                .buttonStyle(.plain)
-                .keyboardShortcut("k", modifiers: .command)
-
-                Button {
-                    state.activeModule = .ai
-                    state.sidebarCollapsed = false
-                } label: {
-                    FrostedPill {
-                        Image(systemName: "mic")
-                            .font(.system(size: 13, weight: .semibold))
-                            .frame(width: 34, height: 34)
-                    }
-                }
-                .buttonStyle(.plain)
-
-                Button {
-                    state.addNewTab()
-                } label: {
-                    FrostedPill {
-                        Image(systemName: "plus")
-                            .font(.system(size: 13, weight: .semibold))
-                            .frame(width: 34, height: 34)
-                    }
-                }
-                .buttonStyle(.plain)
-
-                Spacer()
-
-                Button {
-                    if let tab = state.activeTab {
-                        OpiumwareBridge.shared.execute(source: tab.content, state: state)
-                    }
-                } label: {
-                    FrostedPill(tint: state.accentColor, tintOpacity: 0.42, borderTint: state.accentColor) {
-                        HStack(spacing: 6) {
-                            Image(systemName: "play.fill")
-                                .font(.system(size: 12))
-                            Text("Execute")
-                                .font(.system(size: 13, weight: .semibold))
-                        }
-                        .padding(.horizontal, 16)
-                        .padding(.vertical, 8)
-                        .background(state.colorStyle == "Gradient" ? AnyShapeStyle(state.accentFill.opacity(0.48)) : AnyShapeStyle(Color.clear))
-                    }
-                }
-                .buttonStyle(.plain)
-                .keyboardShortcut(.return, modifiers: .command)
-
-                Button {
-                    OpiumwareBridge.shared.probePort(state: state)
-                    state.showBanner("Probed port :\(state.executorPort)")
-                } label: {
-                    FrostedPill {
-                        Image(systemName: "cube.transparent")
-                            .font(.system(size: 13, weight: .semibold))
-                            .frame(width: 34, height: 34)
-                    }
-                }
-                .buttonStyle(.plain)
             }
+            .buttonStyle(.plain)
+            .keyboardShortcut("k", modifiers: .command)
 
-            // Centered Attachment Pill + Game Icon
+            Button {
+                state.activeModule = .ai
+                state.sidebarCollapsed = false
+            } label: {
+                FrostedPill {
+                    Image(systemName: "mic")
+                        .font(.system(size: 13, weight: .semibold))
+                        .frame(width: 34, height: 34)
+                }
+            }
+            .buttonStyle(.plain)
+
+            Button {
+                state.addNewTab()
+            } label: {
+                FrostedPill {
+                    Image(systemName: "plus")
+                        .font(.system(size: 13, weight: .semibold))
+                        .frame(width: 34, height: 34)
+                }
+            }
+            .buttonStyle(.plain)
+
+            Spacer(minLength: 6)
+
+            // Centered Attachment Pill + Game Icon (never overlaps when compact)
             let connectedCount = state.clients.filter(\.isConnected).count
             let selectedCount = state.executeOnAllConnected ? connectedCount : state.clients.filter { $0.isSelected && $0.isConnected }.count
             let activeClient = state.clients.first(where: { $0.port == state.executorPort }) ?? state.clients.first(where: { $0.isConnected && $0.isSelected })
@@ -192,14 +161,16 @@ struct ContentView: View {
                         Text(connectedCount > 1 ? "\(connectedCount) Accounts (\(selectedCount) active)" : (activeClient?.accountName.map { "@\($0) · \(state.attachedClientName)" } ?? state.attachedClientName))
                             .font(.system(size: 13, weight: .medium))
                             .lineLimit(1)
+                            .truncationMode(.tail)
                         Text(String(activeClient?.port ?? state.executorPort))
                             .font(.system(size: 12, design: .monospaced))
                             .foregroundStyle(.secondary)
+                            .fixedSize()
                         Image(systemName: "chevron.down")
                             .font(.system(size: 10.5, weight: .semibold))
                             .foregroundStyle(.secondary)
                     }
-                    .padding(.horizontal, 15)
+                    .padding(.horizontal, 14)
                     .padding(.vertical, 8)
                 }
             }
@@ -263,6 +234,40 @@ struct ContentView: View {
                 .padding(12)
                 .frame(width: 290)
             }
+
+            Spacer(minLength: 6)
+
+            Button {
+                if let tab = state.activeTab {
+                    OpiumwareBridge.shared.execute(source: tab.content, state: state)
+                }
+            } label: {
+                FrostedPill(tint: state.accentColor, tintOpacity: 0.42, borderTint: state.accentColor) {
+                    HStack(spacing: 6) {
+                        Image(systemName: "play.fill")
+                            .font(.system(size: 12))
+                        Text("Execute")
+                            .font(.system(size: 13, weight: .semibold))
+                    }
+                    .padding(.horizontal, 16)
+                    .padding(.vertical, 8)
+                    .background(state.colorStyle == "Gradient" ? AnyShapeStyle(state.accentFill.opacity(0.48)) : AnyShapeStyle(Color.clear))
+                }
+            }
+            .buttonStyle(.plain)
+            .keyboardShortcut(.return, modifiers: .command)
+
+            Button {
+                OpiumwareBridge.shared.probePort(state: state)
+                state.showBanner("Probed port :\(state.executorPort)")
+            } label: {
+                FrostedPill {
+                    Image(systemName: "cube.transparent")
+                        .font(.system(size: 13, weight: .semibold))
+                        .frame(width: 34, height: 34)
+                }
+            }
+            .buttonStyle(.plain)
         }
         .frame(height: 42)
     }

@@ -265,6 +265,7 @@ final class AppState {
     var commandQuery: String = ""
     var attachedClientName: String = "RobloxPlayer"
     var isAttached: Bool = true
+    var supportedMCPTools: Set<String> = []
     var clients: [ExecutorClient] = []
     var executeOnAllConnected: Bool = false
     var clientPopoverOpen: Bool = false

@@ -13,20 +13,18 @@ final class OpiumwareMCPTransport: @unchecked Sendable {
     private var initialized = false
     private var startingTask: Task<Void, Error>?
 
-    private static var helperAppURL: URL {
-        let bundled = Bundle.main.bundleURL.appendingPathComponent("Contents/Helpers/OpiumwareHost.app")
-        if FileManager.default.fileExists(atPath: bundled.path) {
-            return bundled
-        }
-        return URL(fileURLWithPath: "/Applications/Opiumware.app")
-    }
+    private(set) var supportedTools: Set<String> = []
 
     private static var binaryPath: String {
-        let bundled = Bundle.main.bundleURL.appendingPathComponent("Contents/Helpers/OpiumwareHost.app/Contents/MacOS/OpiumwareUIV3").path
-        if FileManager.default.fileExists(atPath: bundled) {
-            return bundled
+        "/Applications/Opiumware.app/Contents/MacOS/OpiumwareUIV3"
+    }
+
+    private static var noGUIShimPath: String? {
+        if let res = Bundle.main.resourceURL?.appendingPathComponent("libNoGUI.dylib").path,
+           FileManager.default.fileExists(atPath: res) {
+            return res
         }
-        return "/Applications/Opiumware.app/Contents/MacOS/OpiumwareUIV3"
+        return nil
     }
 
     func callTool(name: String, arguments: [String: Any]) async throws -> [String: Any] {
@@ -98,21 +96,24 @@ final class OpiumwareMCPTransport: @unchecked Sendable {
     }
 
     private func performStart() async throws {
+        guard FileManager.default.fileExists(atPath: Self.binaryPath) else {
+            throw NSError(domain: "OpiumwareMCP", code: -404, userInfo: [NSLocalizedDescriptionKey: "Opiumware.app not found in /Applications"])
+        }
+
         let needsHost: Bool = queue.sync {
             hostProcess == nil || !(hostProcess?.isRunning ?? false)
         }
         if needsHost {
             let externalRunning = await MainActor.run {
                 NSWorkspace.shared.runningApplications.contains {
-                    $0.bundleIdentifier == "com.opiumware.ui" || $0.bundleIdentifier == "com.satorutsukino.copiumware.host"
+                    $0.bundleIdentifier == "com.opiumware.ui"
                 }
             }
             if !externalRunning {
                 queue.sync {
                     let host = Process()
                     host.executableURL = URL(fileURLWithPath: Self.binaryPath)
-                    let shimPath = Bundle.main.bundleURL.appendingPathComponent("Contents/Helpers/OpiumwareHost.app/Contents/Resources/libNoGUI.dylib").path
-                    if FileManager.default.fileExists(atPath: shimPath) {
+                    if let shimPath = Self.noGUIShimPath {
                         var env = ProcessInfo.processInfo.environment
                         env["DYLD_INSERT_LIBRARIES"] = shimPath
                         host.environment = env
@@ -173,9 +174,15 @@ final class OpiumwareMCPTransport: @unchecked Sendable {
         _ = try await sendRequest(method: "initialize", params: [
             "protocolVersion": "2024-11-05",
             "capabilities": [:],
-            "clientInfo": ["name": "OpiumwareUI", "version": "1.0.0"]
+            "clientInfo": ["name": "Copiumware", "version": "1.0.0"]
         ])
         sendNotification(method: "notifications/initialized", params: [:])
+        if let listResp = try? await sendRequest(method: "tools/list", params: [:]),
+           let res = listResp["result"] as? [String: Any],
+           let tools = res["tools"] as? [[String: Any]] {
+            let names = Set(tools.compactMap { $0["name"] as? String })
+            queue.sync { self.supportedTools = names }
+        }
         queue.sync { initialized = true }
     }
 
@@ -251,6 +258,10 @@ final class OpiumwareBridge {
     }
 
     func execute(source: String, state: AppState) {
+        if !mcp.supportedTools.isEmpty && !mcp.supportedTools.contains("execute_script") {
+            state.showBanner("execute_script not supported by installed Opiumware.app")
+            return
+        }
         let trimmed = source.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !trimmed.isEmpty else {
             state.showBanner("Nothing to execute")
@@ -324,6 +335,9 @@ final class OpiumwareBridge {
                 placeID = insp?["PlaceId"] as? String
                 inspState = (insp?["State"] as? String) ?? "disconnected"
             }
+            if !mcp.supportedTools.isEmpty && state.supportedMCPTools != mcp.supportedTools {
+                state.supportedMCPTools = mcp.supportedTools
+            }
 
             var portPIDs: [(port: Int, pid: Int32?)] = []
             var seenPorts = Set<Int>()
@@ -369,10 +383,7 @@ final class OpiumwareBridge {
             if !newlyHooked.isEmpty {
                 hookedPorts.formUnion(newlyHooked)
                 for p in newlyHooked {
-                    state.appendLog(.info, "Auto-hooked Roblox instance on :\(p)")
-                    if autoExecOnNew {
-                        await runAutoexec(port: p, state: state)
-                    }
+                    state.appendLog(.info, "Attached via Opiumware on :\(p)")
                 }
             }
 

@@ -1,8 +1,8 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
-swift build -c release
-BIN_PATH="$(swift build -c release --show-bin-path)/OpiumwareUI"
+swift build -c release --arch arm64 --arch x86_64
+BIN_PATH="$(swift build -c release --arch arm64 --arch x86_64 --show-bin-path)/OpiumwareUI"
 APP_DIR="build/Copiumware.app"
 INSTALL_DIR="/Applications/Copiumware.app"
 rm -rf "$APP_DIR" build/OpiumwareUI.app
@@ -18,34 +18,8 @@ elif [ -f "/Applications/Opiumware.app/Contents/Resources/OpiumwareIcon.icns" ];
   cp "/Applications/Opiumware.app/Contents/Resources/OpiumwareIcon.icns" "$APP_DIR/Contents/Resources/CopiumwareIcon.icns"
 fi
 
-# Embed OpiumwareUIV3 as a background-only LSUIElement helper inside Copiumware.app
-if [ -f "/Applications/Opiumware.app/Contents/MacOS/OpiumwareUIV3" ]; then
-  HELPER_DIR="$APP_DIR/Contents/Helpers/OpiumwareHost.app"
-  mkdir -p "$HELPER_DIR/Contents/MacOS" "$HELPER_DIR/Contents/Resources"
-  cp "/Applications/Opiumware.app/Contents/MacOS/OpiumwareUIV3" "$HELPER_DIR/Contents/MacOS/OpiumwareUIV3"
-  if [ -d "/Applications/Opiumware.app/Contents/Resources/OpiumwareUIV3_OpiumwareUIV3.bundle" ]; then
-    cp -R "/Applications/Opiumware.app/Contents/Resources/OpiumwareUIV3_OpiumwareUIV3.bundle" "$HELPER_DIR/Contents/Resources/"
-  fi
-  if [ -f "/Applications/Opiumware.app/Contents/Resources/libAccountManager.dylib" ]; then
-    cp "/Applications/Opiumware.app/Contents/Resources/libAccountManager.dylib" "$HELPER_DIR/Contents/Resources/"
-  fi
-  cat > "$HELPER_DIR/Contents/Info.plist" <<'HPLIST'
-<?xml version="1.0" encoding="UTF-8"?>
-<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
-<plist version="1.0">
-<dict>
-  <key>CFBundleName</key><string>OpiumwareHost</string>
-  <key>CFBundleIdentifier</key><string>com.satorutsukino.copiumware.host</string>
-  <key>CFBundleVersion</key><string>1.0.0</string>
-  <key>CFBundleShortVersionString</key><string>1.0.0</string>
-  <key>CFBundleExecutable</key><string>OpiumwareUIV3</string>
-  <key>CFBundlePackageType</key><string>APPL</string>
-  <key>LSUIElement</key><true/>
-  <key>LSBackgroundOnly</key><true/>
-</dict>
-</plist>
-HPLIST
-  clang -shared -fobjc-arc -framework Cocoa -arch arm64 -x objective-c - -o "$HELPER_DIR/Contents/Resources/libNoGUI.dylib" <<'OBJC'
+# Universal headless shim (arm64 + x86_64) for wrapping installed /Applications/Opiumware.app invisibly
+clang -shared -fobjc-arc -framework Cocoa -arch arm64 -arch x86_64 -x objective-c - -o "$APP_DIR/Contents/Resources/libNoGUI.dylib" <<'OBJC'
 #import <Cocoa/Cocoa.h>
 #import <objc/runtime.h>
 
@@ -93,8 +67,6 @@ __attribute__((constructor)) static void installNoGUI(void) {
     });
 }
 OBJC
-  codesign --force --deep --sign - "$HELPER_DIR" >/dev/null 2>&1 || true
-fi
 
 cat > "$APP_DIR/Contents/Info.plist" <<'PLIST'
 <?xml version="1.0" encoding="UTF-8"?>
@@ -118,4 +90,4 @@ PLIST
 rm -rf "$INSTALL_DIR" /Applications/OpiumwareUI.app
 cp -R "$APP_DIR" "$INSTALL_DIR"
 
-echo "Built $APP_DIR and installed $INSTALL_DIR"
+echo "Built universal $APP_DIR and installed $INSTALL_DIR"
