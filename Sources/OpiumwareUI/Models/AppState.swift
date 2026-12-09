@@ -124,10 +124,22 @@ struct ExecutorClient: Identifiable, Equatable {
     let port: Int
     var name: String
     var accountName: String?
+    var displayName: String?
+    var avatarURL: String?
     var pid: Int32?
     var placeID: String?
     var isConnected: Bool
     var isSelected: Bool
+}
+
+struct SavedRobloxAccount: Identifiable, Codable, Equatable {
+    var id: Int { UserID }
+    let UserID: Int
+    let Username: String
+    let DisplayName: String
+    let AvatarURL: String?
+    let AddedAt: Double?
+    let LastLaunchedAt: Double?
 }
 
 struct SearchResult: Identifiable {
@@ -267,6 +279,10 @@ final class AppState {
     var isAttached: Bool = true
     var supportedMCPTools: Set<String> = []
     var clients: [ExecutorClient] = []
+    var savedAccounts: [SavedRobloxAccount] = []
+    var selectedAccountID: Int = 0 {
+        didSet { saveOpiumwarePref("com.opiumware.roblox.accounts.selected.v1", selectedAccountID) }
+    }
     var executeOnAllConnected: Bool = false
     var clientPopoverOpen: Bool = false
     var searchResults: [SearchResult] = []
@@ -420,6 +436,13 @@ final class AppState {
             }
             if suite.object(forKey: "opiumware.globalChatEnabled") != nil {
                 globalChatEnabled = suite.bool(forKey: "opiumware.globalChatEnabled")
+            }
+            if let data = suite.data(forKey: "com.opiumware.roblox.accounts.metadata.v1"),
+               let decoded = try? JSONDecoder().decode([SavedRobloxAccount].self, from: data) {
+                savedAccounts = decoded
+            }
+            if suite.object(forKey: "com.opiumware.roblox.accounts.selected.v1") != nil {
+                selectedAccountID = suite.integer(forKey: "com.opiumware.roblox.accounts.selected.v1")
             }
         }
         if let uiBg = UserDefaults.standard.string(forKey: "ow.uiBackgroundPath") { uiBackgroundPath = uiBg }

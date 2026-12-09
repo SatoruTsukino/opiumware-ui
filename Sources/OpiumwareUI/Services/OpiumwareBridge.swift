@@ -123,7 +123,7 @@ final class OpiumwareMCPTransport: @unchecked Sendable {
                     try? host.run()
                     self.hostProcess = host
                 }
-                try? await Task.sleep(nanoseconds: 900_000_000)
+                try? await Task.sleep(nanoseconds: 1_800_000_000)
             }
         }
 
@@ -287,8 +287,19 @@ final class OpiumwareBridge {
                     state.appendLog(.info, "Executed script via Opiumware on :\(portInt)")
                     state.showBanner("Executed on :\(portInt)")
                 } catch {
-                    state.appendLog(.error, "Execute failed (:\(portInt)): \(error.localizedDescription)")
-                    state.showBanner("Execute failed (:\(portInt))")
+                    // Retry once after resetting --mcp in case OpiumwareUIV3 host finished booting after initial pipe
+                    mcp.stop()
+                    do {
+                        _ = try await mcp.callTool(name: "execute_script", arguments: [
+                            "source": trimmed,
+                            "port": portInt
+                        ])
+                        state.appendLog(.info, "Executed script via Opiumware on :\(portInt)")
+                        state.showBanner("Executed on :\(portInt)")
+                    } catch {
+                        state.appendLog(.error, "Execute failed (:\(portInt)): \(error.localizedDescription)")
+                        state.showBanner("Execute failed (:\(portInt))")
+                    }
                 }
             }
         }
@@ -355,10 +366,26 @@ final class OpiumwareBridge {
             for (idx, item) in portPIDs.enumerated() {
                 let existing = state.clients.first(where: { $0.port == item.port })
                 let pid = item.pid ?? (idx < robloxApps.count ? robloxApps[idx].processIdentifier : nil)
-                let acct = pid.flatMap { accountByPID[$0] } ?? accountByPID[0]
+                let logAcct = pid.flatMap { accountByPID[$0] } ?? accountByPID[0]
+                let matchedSaved: SavedRobloxAccount? = {
+                    if let logAcct {
+                        if let exact = state.savedAccounts.first(where: { $0.Username.caseInsensitiveCompare(logAcct) == .orderedSame }) {
+                            return exact
+                        }
+                    }
+                    if idx == 0, let sel = state.savedAccounts.first(where: { $0.UserID == state.selectedAccountID }) {
+                        return sel
+                    }
+                    return idx < state.savedAccounts.count ? state.savedAccounts[idx] : nil
+                }()
+                let acct = logAcct ?? matchedSaved?.Username
+                let disp = matchedSaved?.DisplayName
+                let avatar = matchedSaved?.AvatarURL
                 let label: String
                 if idx == 0, let game, !game.isEmpty {
                     label = game
+                } else if let disp, !disp.isEmpty {
+                    label = disp
                 } else if let acct, !acct.isEmpty {
                     label = "@\(acct)"
                 } else if let pid {
@@ -370,6 +397,8 @@ final class OpiumwareBridge {
                     port: item.port,
                     name: label,
                     accountName: acct,
+                    displayName: disp,
+                    avatarURL: avatar,
                     pid: pid,
                     placeID: idx == 0 && placeID?.isEmpty == false ? placeID : existing?.placeID,
                     isConnected: true,

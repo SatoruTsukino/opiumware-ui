@@ -196,12 +196,26 @@ struct ContentView: View {
 
                     ForEach($state.clients) { $client in
                         HStack(spacing: 8) {
-                            Circle()
-                                .fill(client.isConnected ? Color.green : Color.gray.opacity(0.45))
-                                .frame(width: 7, height: 7)
+                            if let urlStr = client.avatarURL, let url = URL(string: urlStr) {
+                                AsyncImage(url: url) { phase in
+                                    if let img = phase.image {
+                                        img.resizable().scaledToFill()
+                                    } else {
+                                        Image(systemName: "person.crop.circle.fill")
+                                            .foregroundStyle(.secondary)
+                                    }
+                                }
+                                .frame(width: 24, height: 24)
+                                .clipShape(Circle())
+                            } else {
+                                Circle()
+                                    .fill(client.isConnected ? Color.green : Color.gray.opacity(0.45))
+                                    .frame(width: 8, height: 8)
+                            }
                             VStack(alignment: .leading, spacing: 1) {
-                                Text(client.accountName.map { "@\($0) · \(client.name)" } ?? client.name)
+                                Text(client.displayName.map { "\($0) (@\(client.accountName ?? ""))" } ?? client.accountName.map { "@\($0) · \(client.name)" } ?? client.name)
                                     .font(.system(size: 12, weight: .medium))
+                                    .lineLimit(1)
                                 Text("Port \(String(client.port))\(client.pid.map { " · PID \($0)" } ?? "")\(client.placeID.map { " · Place \($0)" } ?? "")")
                                     .font(.system(size: 10.5, design: .monospaced))
                                     .foregroundStyle(.secondary)
@@ -230,9 +244,54 @@ struct ContentView: View {
                                 .disabled(state.executeOnAllConnected)
                         }
                     }
+
+                    if !state.savedAccounts.isEmpty {
+                        Divider()
+                        Text("SAVED ACCOUNTS (v3)")
+                            .font(.system(size: 10, weight: .semibold))
+                            .foregroundStyle(.secondary)
+                        ForEach(state.savedAccounts) { acct in
+                            let isCurrent = state.selectedAccountID == acct.UserID
+                            Button {
+                                state.selectedAccountID = acct.UserID
+                                state.showBanner("Selected @\(acct.Username)")
+                            } label: {
+                                HStack(spacing: 8) {
+                                    if let urlStr = acct.AvatarURL, let url = URL(string: urlStr) {
+                                        AsyncImage(url: url) { phase in
+                                            if let img = phase.image {
+                                                img.resizable().scaledToFill()
+                                            } else {
+                                                Image(systemName: "person.crop.circle.fill")
+                                                    .foregroundStyle(.secondary)
+                                            }
+                                        }
+                                        .frame(width: 22, height: 22)
+                                        .clipShape(Circle())
+                                    }
+                                    VStack(alignment: .leading, spacing: 1) {
+                                        Text(acct.DisplayName)
+                                            .font(.system(size: 11.5, weight: .medium))
+                                        Text("@\(acct.Username)")
+                                            .font(.system(size: 10))
+                                            .foregroundStyle(.secondary)
+                                    }
+                                    Spacer()
+                                    if isCurrent {
+                                        Image(systemName: "checkmark.circle.fill")
+                                            .font(.system(size: 12))
+                                            .foregroundStyle(state.accentColor)
+                                    }
+                                }
+                                .padding(.vertical, 3)
+                                .contentShape(Rectangle())
+                            }
+                            .buttonStyle(.plain)
+                        }
+                    }
                 }
                 .padding(12)
-                .frame(width: 290)
+                .frame(width: 310)
             }
 
             Spacer(minLength: 6)
