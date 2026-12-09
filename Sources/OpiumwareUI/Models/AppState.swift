@@ -168,6 +168,7 @@ final class AppState {
     var sidebarWidth: Double = 285 { didSet { if !isDraggingSplit { save("sidebarWidth", sidebarWidth) } } }
     var consoleWidth: Double = 285 { didSet { if !isDraggingSplit { save("consoleWidth", consoleWidth) } } }
     var consoleHeight: Double = 185 { didSet { if !isDraggingSplit { save("consoleHeight", consoleHeight) } } }
+    var consoleCollapsed: Bool = false { didSet { save("consoleCollapsed", consoleCollapsed) } }
     var sidebarSide: SidebarSide = .left { didSet { save("sidebarSide", sidebarSide.rawValue) } }
     var sidebarButtonsPosition: SidebarButtonsPosition = .top { didSet { save("sidebarButtonsPosition", sidebarButtonsPosition.rawValue) } }
     var sidebarCollapsed: Bool = false { didSet { save("sidebarCollapsed", sidebarCollapsed) } }
@@ -345,6 +346,7 @@ final class AppState {
             sidebarButtonsPosition = pos
         }
         sidebarCollapsed = defaults.bool(forKey: "ow.sidebarCollapsed")
+        consoleCollapsed = defaults.bool(forKey: "ow.consoleCollapsed")
         if let hidden = defaults.array(forKey: "ow.hiddenModules") as? [String] {
             hiddenModules = Set(hidden.compactMap(SidebarModule.init(rawValue:)))
         }

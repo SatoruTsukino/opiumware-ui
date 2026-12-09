@@ -3,6 +3,8 @@ import SwiftUI
 struct EditorConsoleView: View {
     @Bindable var state: AppState
     @State private var dragStartSize: Double?
+    @State private var dragStartedCollapsed: Bool = false
+    @State private var hoveringHandle: Bool = false
 
     var body: some View {
         if state.threeColumnSplit {
@@ -10,24 +12,36 @@ struct EditorConsoleView: View {
                 HStack(spacing: 0) {
                     GlassCard(liquidGlass: state.appearanceStyle == "Liquid Glass") { editorPane }
                     horizontalResizeHandle(invert: true)
-                    GlassCard(liquidGlass: state.appearanceStyle == "Liquid Glass") { ConsolePanelView(state: state, isPopout: false) }
-                        .frame(width: CGFloat(state.consoleWidth))
+                    if !state.consoleCollapsed {
+                        GlassCard(liquidGlass: state.appearanceStyle == "Liquid Glass") { ConsolePanelView(state: state, isPopout: false) }
+                            .frame(width: CGFloat(state.consoleWidth))
+                            .transition(.move(edge: .trailing).combined(with: .opacity))
+                    }
                 }
+                .animation(state.reduceMotion || state.isDraggingSplit ? nil : .spring(response: 0.28, dampingFraction: 0.85), value: state.consoleCollapsed)
             } else {
                 HStack(spacing: 0) {
-                    GlassCard(liquidGlass: state.appearanceStyle == "Liquid Glass") { ConsolePanelView(state: state, isPopout: false) }
-                        .frame(width: CGFloat(state.consoleWidth))
+                    if !state.consoleCollapsed {
+                        GlassCard(liquidGlass: state.appearanceStyle == "Liquid Glass") { ConsolePanelView(state: state, isPopout: false) }
+                            .frame(width: CGFloat(state.consoleWidth))
+                            .transition(.move(edge: .leading).combined(with: .opacity))
+                    }
                     horizontalResizeHandle(invert: false)
                     GlassCard(liquidGlass: state.appearanceStyle == "Liquid Glass") { editorPane }
                 }
+                .animation(state.reduceMotion || state.isDraggingSplit ? nil : .spring(response: 0.28, dampingFraction: 0.85), value: state.consoleCollapsed)
             }
         } else {
             VStack(spacing: 0) {
                 GlassCard(liquidGlass: state.appearanceStyle == "Liquid Glass") { editorPane }
                 verticalResizeHandle
-                GlassCard(liquidGlass: state.appearanceStyle == "Liquid Glass") { ConsolePanelView(state: state, isPopout: false) }
-                    .frame(height: CGFloat(state.consoleHeight))
+                if !state.consoleCollapsed {
+                    GlassCard(liquidGlass: state.appearanceStyle == "Liquid Glass") { ConsolePanelView(state: state, isPopout: false) }
+                        .frame(height: CGFloat(state.consoleHeight))
+                        .transition(.move(edge: .bottom).combined(with: .opacity))
+                }
             }
+            .animation(state.reduceMotion || state.isDraggingSplit ? nil : .spring(response: 0.28, dampingFraction: 0.85), value: state.consoleCollapsed)
         }
     }
 
@@ -35,69 +49,153 @@ struct EditorConsoleView: View {
         ZStack {
             Color.clear
             Capsule()
-                .fill(.white.opacity(0.18))
-                .frame(width: 3, height: 32)
+                .fill(.white.opacity(hoveringHandle || state.consoleCollapsed ? 0.42 : 0.18))
+                .frame(width: 4, height: state.consoleCollapsed ? 44 : 32)
         }
-        .frame(width: 8)
+        .frame(width: 10)
         .contentShape(Rectangle())
         .onHover { inside in
+            hoveringHandle = inside
             if inside { NSCursor.resizeLeftRight.push() } else { NSCursor.pop() }
         }
+        .onTapGesture {
+            if state.consoleCollapsed {
+                withAnimation(state.reduceMotion ? nil : .spring(response: 0.28, dampingFraction: 0.85)) {
+                    state.consoleCollapsed = false
+                }
+            }
+        }
         .gesture(
-            DragGesture(minimumDistance: 0, coordinateSpace: .global)
+            DragGesture(minimumDistance: 1, coordinateSpace: .global)
                 .onChanged { value in
                     if dragStartSize == nil {
-                        dragStartSize = state.consoleWidth
+                        dragStartedCollapsed = state.consoleCollapsed
+                        dragStartSize = dragStartedCollapsed ? 0 : state.consoleWidth
                         state.isDraggingSplit = true
                     }
                     let base = dragStartSize ?? state.consoleWidth
                     let delta = invert ? -value.translation.width : value.translation.width
-                    var tx = Transaction()
-                    tx.disablesAnimations = true
-                    withTransaction(tx) {
-                        state.consoleWidth = max(220, min(520, base + delta))
+                    let candidate = base + delta
+
+                    if dragStartedCollapsed {
+                        if candidate > 45 {
+                            withAnimation(state.reduceMotion ? nil : .spring(response: 0.28, dampingFraction: 0.85)) {
+                                state.consoleCollapsed = false
+                            }
+                            dragStartedCollapsed = false
+                            dragStartSize = 220 - delta
+                            var tx = Transaction()
+                            tx.disablesAnimations = true
+                            withTransaction(tx) {
+                                state.consoleWidth = max(220, min(520, candidate))
+                            }
+                        }
+                        return
+                    }
+
+                    if candidate < 140 {
+                        if !state.consoleCollapsed {
+                            withAnimation(state.reduceMotion ? nil : .spring(response: 0.28, dampingFraction: 0.85)) {
+                                state.consoleCollapsed = true
+                            }
+                        }
+                    } else {
+                        if state.consoleCollapsed {
+                            withAnimation(state.reduceMotion ? nil : .spring(response: 0.28, dampingFraction: 0.85)) {
+                                state.consoleCollapsed = false
+                            }
+                        }
+                        var tx = Transaction()
+                        tx.disablesAnimations = true
+                        withTransaction(tx) {
+                            state.consoleWidth = max(220, min(520, candidate))
+                        }
                     }
                 }
                 .onEnded { _ in
                     dragStartSize = nil
+                    dragStartedCollapsed = false
                     state.isDraggingSplit = false
                     state.consoleWidth = state.consoleWidth
                 }
         )
+        .help(state.consoleCollapsed ? "Click or drag to expand Console" : "Drag to resize · Keep dragging past edge to collapse")
     }
 
     private var verticalResizeHandle: some View {
         ZStack {
             Color.clear
             Capsule()
-                .fill(.white.opacity(0.18))
-                .frame(width: 32, height: 3)
+                .fill(.white.opacity(hoveringHandle || state.consoleCollapsed ? 0.42 : 0.18))
+                .frame(width: state.consoleCollapsed ? 44 : 32, height: 4)
         }
-        .frame(height: 8)
+        .frame(height: 10)
         .contentShape(Rectangle())
         .onHover { inside in
+            hoveringHandle = inside
             if inside { NSCursor.resizeUpDown.push() } else { NSCursor.pop() }
         }
+        .onTapGesture {
+            if state.consoleCollapsed {
+                withAnimation(state.reduceMotion ? nil : .spring(response: 0.28, dampingFraction: 0.85)) {
+                    state.consoleCollapsed = false
+                }
+            }
+        }
         .gesture(
-            DragGesture(minimumDistance: 0, coordinateSpace: .global)
+            DragGesture(minimumDistance: 1, coordinateSpace: .global)
                 .onChanged { value in
                     if dragStartSize == nil {
-                        dragStartSize = state.consoleHeight
+                        dragStartedCollapsed = state.consoleCollapsed
+                        dragStartSize = dragStartedCollapsed ? 0 : state.consoleHeight
                         state.isDraggingSplit = true
                     }
                     let base = dragStartSize ?? state.consoleHeight
-                    var tx = Transaction()
-                    tx.disablesAnimations = true
-                    withTransaction(tx) {
-                        state.consoleHeight = max(120, min(420, base - value.translation.height))
+                    let candidate = base - value.translation.height
+
+                    if dragStartedCollapsed {
+                        if candidate > 45 {
+                            withAnimation(state.reduceMotion ? nil : .spring(response: 0.28, dampingFraction: 0.85)) {
+                                state.consoleCollapsed = false
+                            }
+                            dragStartedCollapsed = false
+                            dragStartSize = 120 + value.translation.height
+                            var tx = Transaction()
+                            tx.disablesAnimations = true
+                            withTransaction(tx) {
+                                state.consoleHeight = max(120, min(420, candidate))
+                            }
+                        }
+                        return
+                    }
+
+                    if candidate < 40 {
+                        if !state.consoleCollapsed {
+                            withAnimation(state.reduceMotion ? nil : .spring(response: 0.28, dampingFraction: 0.85)) {
+                                state.consoleCollapsed = true
+                            }
+                        }
+                    } else {
+                        if state.consoleCollapsed {
+                            withAnimation(state.reduceMotion ? nil : .spring(response: 0.28, dampingFraction: 0.85)) {
+                                state.consoleCollapsed = false
+                            }
+                        }
+                        var tx = Transaction()
+                        tx.disablesAnimations = true
+                        withTransaction(tx) {
+                            state.consoleHeight = max(120, min(420, candidate))
+                        }
                     }
                 }
                 .onEnded { _ in
                     dragStartSize = nil
+                    dragStartedCollapsed = false
                     state.isDraggingSplit = false
                     state.consoleHeight = state.consoleHeight
                 }
         )
+        .help(state.consoleCollapsed ? "Click or drag to expand Console" : "Drag to resize · Keep dragging past edge to collapse")
     }
 
     private var editorPane: some View {
