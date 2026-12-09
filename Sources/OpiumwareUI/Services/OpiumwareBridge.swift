@@ -54,6 +54,19 @@ final class OpiumwareMCPTransport: @unchecked Sendable {
         return result
     }
 
+    func resetMCP() {
+        queue.sync {
+            initialized = false
+            startingTask = nil
+            if process?.isRunning == true {
+                process?.terminate()
+            }
+            process = nil
+            stdinPipe = nil
+            stdoutPipe = nil
+        }
+    }
+
     func stop() {
         queue.sync {
             initialized = false
@@ -287,8 +300,10 @@ final class OpiumwareBridge {
                     state.appendLog(.info, "Executed script via Opiumware on :\(portInt)")
                     state.showBanner("Executed on :\(portInt)")
                 } catch {
-                    // Retry once after resetting --mcp in case OpiumwareUIV3 host finished booting after initial pipe
-                    mcp.stop()
+                    // Retry once after resetting only --mcp (keep OpiumwareUIV3 host alive)
+                    NSLog("[Copiumware] execute_script error (:\(portInt)): \(error.localizedDescription)")
+                    mcp.resetMCP()
+                    try? await Task.sleep(nanoseconds: 400_000_000)
                     do {
                         _ = try await mcp.callTool(name: "execute_script", arguments: [
                             "source": trimmed,
@@ -297,8 +312,9 @@ final class OpiumwareBridge {
                         state.appendLog(.info, "Executed script via Opiumware on :\(portInt)")
                         state.showBanner("Executed on :\(portInt)")
                     } catch {
+                        NSLog("[Copiumware] execute_script retry failed (:\(portInt)): \(error.localizedDescription)")
                         state.appendLog(.error, "Execute failed (:\(portInt)): \(error.localizedDescription)")
-                        state.showBanner("Execute failed (:\(portInt))")
+                        state.showBanner("Execute failed (:\(portInt)): \(error.localizedDescription)")
                     }
                 }
             }
