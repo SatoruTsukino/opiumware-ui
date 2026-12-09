@@ -58,6 +58,27 @@ final class OpiumwareMCPTransport: @unchecked Sendable {
         }
         if !needsStart { return }
 
+        // Keep Opiumware.app running hidden in background so --mcp execute_script/inspection work
+        let launched = await MainActor.run { () -> Bool in
+            let running = NSWorkspace.shared.runningApplications.first {
+                $0.bundleIdentifier == "com.opiumware.ui" || ($0.executableURL?.path == Self.binaryPath)
+            }
+            if let app = running {
+                return true
+            }
+            let appURL = URL(fileURLWithPath: "/Applications/Opiumware.app")
+            let cfg = NSWorkspace.OpenConfiguration()
+            cfg.activates = false
+            cfg.hides = true
+            NSWorkspace.shared.openApplication(at: appURL, configuration: cfg) { app, _ in
+                DispatchQueue.main.async { app?.hide() }
+            }
+            return false
+        }
+        if !launched {
+            try? await Task.sleep(nanoseconds: 900_000_000)
+        }
+
         queue.sync {
             if process?.isRunning == true {
                 process?.terminate()
