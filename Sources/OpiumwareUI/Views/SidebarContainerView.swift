@@ -33,14 +33,24 @@ struct SidebarContainerView: View {
                 sidebarResizeHandle(invert: true)
             }
             GlassCard(liquidGlass: state.appearanceStyle == "Liquid Glass") {
-                if state.sidebarCollapsed {
-                    collapsedRail
-                } else {
-                    expandedSidebar
+                ZStack {
+                    if state.sidebarCollapsed {
+                        collapsedRail
+                            .transition(.opacity.combined(with: .scale(scale: 0.94)))
+                    } else {
+                        expandedSidebar
+                            .transition(
+                                .asymmetric(
+                                    insertion: .move(edge: state.sidebarSide == .left ? .leading : .trailing).combined(with: .opacity),
+                                    removal: .move(edge: state.sidebarSide == .left ? .leading : .trailing).combined(with: .opacity)
+                                )
+                            )
+                    }
                 }
+                .clipped()
             }
             .frame(width: state.sidebarCollapsed ? 48 : CGFloat(state.sidebarWidth))
-            .animation(state.reduceMotion || state.isDraggingSplit ? nil : .easeInOut(duration: 0.18), value: state.sidebarCollapsed)
+            .animation(state.reduceMotion || state.isDraggingSplit ? nil : .spring(response: 0.30, dampingFraction: 0.84), value: state.sidebarCollapsed)
 
             if !state.sidebarCollapsed && state.sidebarSide == .left {
                 sidebarResizeHandle(invert: false)

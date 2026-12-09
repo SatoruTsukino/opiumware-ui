@@ -12,8 +12,10 @@ cp "$BIN_PATH" "$APP_DIR/Contents/MacOS/Copiumware"
 if [ -d "$(dirname "$BIN_PATH")/OpiumwareUI_OpiumwareUI.bundle" ]; then
   cp -R "$(dirname "$BIN_PATH")/OpiumwareUI_OpiumwareUI.bundle" "$APP_DIR/Contents/Resources/"
 fi
-if [ -f "/Applications/Opiumware.app/Contents/Resources/OpiumwareIcon.icns" ]; then
-  cp "/Applications/Opiumware.app/Contents/Resources/OpiumwareIcon.icns" "$APP_DIR/Contents/Resources/OpiumwareIcon.icns"
+if [ -f "Sources/OpiumwareUI/Resources/CopiumwareIcon.icns" ]; then
+  cp "Sources/OpiumwareUI/Resources/CopiumwareIcon.icns" "$APP_DIR/Contents/Resources/CopiumwareIcon.icns"
+elif [ -f "/Applications/Opiumware.app/Contents/Resources/OpiumwareIcon.icns" ]; then
+  cp "/Applications/Opiumware.app/Contents/Resources/OpiumwareIcon.icns" "$APP_DIR/Contents/Resources/CopiumwareIcon.icns"
 fi
 
 cat > "$APP_DIR/Contents/Info.plist" <<'PLIST'
@@ -23,7 +25,7 @@ cat > "$APP_DIR/Contents/Info.plist" <<'PLIST'
 <dict>
   <key>CFBundleName</key><string>Copiumware</string>
   <key>CFBundleDisplayName</key><string>Copiumware</string>
-  <key>CFBundleIconFile</key><string>OpiumwareIcon</string>
+  <key>CFBundleIconFile</key><string>CopiumwareIcon</string>
   <key>CFBundleIdentifier</key><string>com.satorutsukino.copiumware</string>
   <key>CFBundleVersion</key><string>1.0.0</string>
   <key>CFBundleShortVersionString</key><string>1.0.0</string>

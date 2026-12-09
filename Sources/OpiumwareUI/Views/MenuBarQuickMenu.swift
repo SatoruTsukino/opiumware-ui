@@ -44,6 +44,9 @@ final class MenuBarController: NSObject {
 
     private static func loadMenuBarIcon() -> NSImage {
         let candidates: [URL?] = [
+            Bundle.main.resourceURL?.appendingPathComponent("OpiumwareUI_OpiumwareUI.bundle/CopiumwareLogo.png"),
+            Bundle.main.resourceURL?.appendingPathComponent("CopiumwareLogo.png"),
+            Bundle.module.url(forResource: "CopiumwareLogo", withExtension: "png"),
             Bundle.main.resourceURL?.appendingPathComponent("OpiumwareUI_OpiumwareUI.bundle/OpiumwareLogo.png"),
             Bundle.main.resourceURL?.appendingPathComponent("OpiumwareLogo.png"),
             Bundle.module.url(forResource: "OpiumwareLogo", withExtension: "png")
