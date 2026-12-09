@@ -92,24 +92,24 @@ struct ContentView: View {
 
     private var topBar: some View {
         ZStack {
-            HStack(spacing: 8) {
+            HStack(spacing: 10) {
                 InlineTrafficLights()
 
                 Button {
                     state.commandPaletteOpen.toggle()
                 } label: {
                     FrostedPill {
-                        HStack(spacing: 6) {
+                        HStack(spacing: 7) {
                             Image(systemName: "magnifyingglass")
-                                .font(.system(size: 11))
+                                .font(.system(size: 13))
                             Text("Search or run command")
-                                .font(.system(size: 11.5))
+                                .font(.system(size: 13, weight: .medium))
                             Text("⌘K")
-                                .font(.system(size: 10.5))
+                                .font(.system(size: 12))
                                 .foregroundStyle(.secondary)
                         }
-                        .padding(.horizontal, 12)
-                        .padding(.vertical, 6)
+                        .padding(.horizontal, 15)
+                        .padding(.vertical, 8)
                     }
                 }
                 .buttonStyle(.plain)
@@ -121,8 +121,8 @@ struct ContentView: View {
                 } label: {
                     FrostedPill {
                         Image(systemName: "mic")
-                            .font(.system(size: 11, weight: .semibold))
-                            .frame(width: 28, height: 28)
+                            .font(.system(size: 13, weight: .semibold))
+                            .frame(width: 34, height: 34)
                     }
                 }
                 .buttonStyle(.plain)
@@ -132,8 +132,8 @@ struct ContentView: View {
                 } label: {
                     FrostedPill {
                         Image(systemName: "plus")
-                            .font(.system(size: 11, weight: .semibold))
-                            .frame(width: 28, height: 28)
+                            .font(.system(size: 13, weight: .semibold))
+                            .frame(width: 34, height: 34)
                     }
                 }
                 .buttonStyle(.plain)
@@ -146,14 +146,14 @@ struct ContentView: View {
                     }
                 } label: {
                     FrostedPill(tint: state.accentColor, tintOpacity: 0.42, borderTint: state.accentColor) {
-                        HStack(spacing: 5) {
+                        HStack(spacing: 6) {
                             Image(systemName: "play.fill")
-                                .font(.system(size: 10))
+                                .font(.system(size: 12))
                             Text("Execute")
-                                .font(.system(size: 11.5, weight: .semibold))
+                                .font(.system(size: 13, weight: .semibold))
                         }
-                        .padding(.horizontal, 13)
-                        .padding(.vertical, 6)
+                        .padding(.horizontal, 16)
+                        .padding(.vertical, 8)
                         .background(state.colorStyle == "Gradient" ? AnyShapeStyle(state.accentFill.opacity(0.48)) : AnyShapeStyle(Color.clear))
                     }
                 }
@@ -166,8 +166,8 @@ struct ContentView: View {
                 } label: {
                     FrostedPill {
                         Image(systemName: "cube.transparent")
-                            .font(.system(size: 11, weight: .semibold))
-                            .frame(width: 28, height: 28)
+                            .font(.system(size: 13, weight: .semibold))
+                            .frame(width: 34, height: 34)
                     }
                 }
                 .buttonStyle(.plain)
@@ -182,25 +182,25 @@ struct ContentView: View {
                 OpiumwareBridge.shared.probeAllPorts(state: state)
             } label: {
                 FrostedPill {
-                    HStack(spacing: 6) {
+                    HStack(spacing: 7) {
                         Image(systemName: "gamecontroller.fill")
-                            .font(.system(size: 10.5))
+                            .font(.system(size: 12.5))
                             .foregroundStyle(connectedCount > 0 ? state.accentColor : .secondary)
                         Circle()
                             .fill(connectedCount > 0 ? Color.green : Color.orange)
-                            .frame(width: 7, height: 7)
+                            .frame(width: 8, height: 8)
                         Text(connectedCount > 1 ? "\(connectedCount) Accounts (\(selectedCount) active)" : (activeClient?.accountName.map { "@\($0) · \(state.attachedClientName)" } ?? state.attachedClientName))
-                            .font(.system(size: 11.5, weight: .medium))
+                            .font(.system(size: 13, weight: .medium))
                             .lineLimit(1)
                         Text(String(activeClient?.port ?? state.executorPort))
-                            .font(.system(size: 11, design: .monospaced))
+                            .font(.system(size: 12, design: .monospaced))
                             .foregroundStyle(.secondary)
                         Image(systemName: "chevron.down")
-                            .font(.system(size: 9, weight: .semibold))
+                            .font(.system(size: 10.5, weight: .semibold))
                             .foregroundStyle(.secondary)
                     }
-                    .padding(.horizontal, 12)
-                    .padding(.vertical, 6)
+                    .padding(.horizontal, 15)
+                    .padding(.vertical, 8)
                 }
             }
             .buttonStyle(.plain)
@@ -264,7 +264,7 @@ struct ContentView: View {
                 .frame(width: 290)
             }
         }
-        .frame(height: 34)
+        .frame(height: 42)
     }
 
     private var commandPaletteOverlay: some View {

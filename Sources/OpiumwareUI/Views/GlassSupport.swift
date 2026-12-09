@@ -54,7 +54,7 @@ struct InlineTrafficLights: View {
     @State private var hovering = false
 
     var body: some View {
-        HStack(spacing: 7) {
+        HStack(spacing: 8) {
             circleButton(color: Color(hex: "#FF5F57") ?? .red, symbol: "xmark") {
                 NSApp.keyWindow?.performClose(nil)
             }
@@ -65,8 +65,8 @@ struct InlineTrafficLights: View {
                 NSApp.keyWindow?.zoom(nil)
             }
         }
-        .padding(.horizontal, 10)
-        .padding(.vertical, 8)
+        .padding(.horizontal, 12)
+        .padding(.vertical, 10)
         .background(
             Capsule()
                 .fill(Color(red: 0.12, green: 0.11, blue: 0.15).opacity(0.55))
@@ -90,10 +90,10 @@ struct InlineTrafficLights: View {
             ZStack {
                 Circle()
                     .fill(color)
-                    .frame(width: 11.5, height: 11.5)
+                    .frame(width: 13, height: 13)
                 if hovering {
                     Image(systemName: symbol)
-                        .font(.system(size: 7, weight: .bold))
+                        .font(.system(size: 8, weight: .bold))
                         .foregroundStyle(.black.opacity(0.65))
                 }
             }
