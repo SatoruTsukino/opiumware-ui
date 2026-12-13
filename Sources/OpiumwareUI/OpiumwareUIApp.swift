@@ -33,6 +33,16 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 }
 
 @main
+enum CopiumwareEntryPoint {
+    static func main() {
+        if CommandLine.arguments.contains("--mcp") {
+            CopiumwareMCPServer.runLoop()
+        } else {
+            OpiumwareUIApp.main()
+        }
+    }
+}
+
 struct OpiumwareUIApp: App {
     @NSApplicationDelegateAdaptor(AppDelegate.self) private var appDelegate
 

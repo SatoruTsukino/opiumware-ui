@@ -362,7 +362,7 @@ final class OpiumwareBridge {
         }
     }
 
-    nonisolated private static func zlibDeflate(_ data: Data) -> Data? {
+    nonisolated static func zlibDeflate(_ data: Data) -> Data? {
         guard !data.isEmpty else { return Data([0x78, 0x9C, 0x03, 0x00, 0x00, 0x00, 0x00, 0x01]) }
         var stream = z_stream()
         guard deflateInit_(&stream, Z_DEFAULT_COMPRESSION, ZLIB_VERSION, Int32(MemoryLayout<z_stream>.size)) == Z_OK else {
@@ -393,7 +393,7 @@ final class OpiumwareBridge {
         return status == Z_STREAM_END ? out : nil
     }
 
-    nonisolated private static func sendOpiumwarePayload(_ code: String, port: Int) -> Result<Int, Error> {
+    nonisolated static func sendOpiumwarePayload(_ code: String, port: Int) -> Result<Int, Error> {
         let fd = Darwin.socket(AF_INET, SOCK_STREAM, 0)
         guard fd >= 0 else {
             return .failure(NSError(domain: "OpiumwareTCP", code: Int(errno), userInfo: [NSLocalizedDescriptionKey: String(cString: strerror(errno))]))
@@ -459,6 +459,100 @@ final class OpiumwareBridge {
         mcp.stop()
         state.appendLog(.info, "MCP server stopped")
         state.showBanner("MCP server stopped")
+    }
+
+    static var copiumwareMCPCommand: String {
+        let installed = "/Applications/Copiumware.app/Contents/MacOS/Copiumware"
+        if FileManager.default.fileExists(atPath: installed) { return installed }
+        return Bundle.main.executableURL?.path ?? installed
+    }
+
+    static var copiumwareMCPConfigJSON: String {
+        """
+        {
+          "mcpServers": {
+            "copiumware": {
+              "command": "\(copiumwareMCPCommand)",
+              "args": ["--mcp"]
+            }
+          }
+        }
+        """
+    }
+
+    func installAgentMCPConfig(state: AppState) {
+        let home = FileManager.default.homeDirectoryForCurrentUser
+        let candidates = [
+            home.appendingPathComponent(".gemini/antigravity/mcp_config.json"),
+            home.appendingPathComponent(".cursor/mcp.json"),
+            home.appendingPathComponent("Library/Application Support/Claude/claude_desktop_config.json")
+        ]
+        var updated: [String] = []
+        let entry: [String: Any] = ["command": Self.copiumwareMCPCommand, "args": ["--mcp"]]
+
+        for url in candidates {
+            let parent = url.deletingLastPathComponent()
+            guard FileManager.default.fileExists(atPath: parent.path) else { continue }
+            var root: [String: Any] = [:]
+            if let data = try? Data(contentsOf: url),
+               let obj = try? JSONSerialization.jsonObject(with: data) as? [String: Any] {
+                root = obj
+            }
+            var servers = root["mcpServers"] as? [String: Any] ?? [:]
+            servers["copiumware"] = entry
+            root["mcpServers"] = servers
+            if let out = try? JSONSerialization.data(withJSONObject: root, options: [.prettyPrinted, .sortedKeys]) {
+                let resolved = url.resolvingSymlinksInPath()
+                if (try? out.write(to: resolved, options: .atomic)) != nil {
+                    updated.append(url.lastPathComponent)
+                }
+            }
+        }
+
+        if updated.isEmpty {
+            NSPasteboard.general.clearContents()
+            NSPasteboard.general.setString(Self.copiumwareMCPConfigJSON, forType: .string)
+            state.showBanner("Copied MCP JSON (no agent config dir found)")
+        } else {
+            state.appendLog(.info, "Connected Copiumware MCP to \(updated.joined(separator: ", "))")
+            state.showBanner("Connected MCP → \(updated.joined(separator: ", "))")
+        }
+    }
+
+    func testCopiumwareMCP(state: AppState, completion: @escaping @MainActor (String) -> Void) {
+        let bin = Self.copiumwareMCPCommand
+        Task.detached(priority: .userInitiated) {
+            let proc = Process()
+            proc.executableURL = URL(fileURLWithPath: bin)
+            proc.arguments = ["--mcp"]
+            let inPipe = Pipe()
+            let outPipe = Pipe()
+            proc.standardInput = inPipe
+            proc.standardOutput = outPipe
+            proc.standardError = FileHandle.nullDevice
+            do {
+                try proc.run()
+                let initReq = "{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"initialize\",\"params\":{\"protocolVersion\":\"2024-11-05\",\"capabilities\":{},\"clientInfo\":{\"name\":\"self-test\",\"version\":\"1.0\"}}}\n{\"jsonrpc\":\"2.0\",\"method\":\"notifications/initialized\",\"params\":{}}\n{\"jsonrpc\":\"2.0\",\"id\":2,\"method\":\"tools/list\",\"params\":{}}\n"
+                if let d = initReq.data(using: .utf8) {
+                    inPipe.fileHandleForWriting.write(d)
+                }
+                try? inPipe.fileHandleForWriting.close()
+                let outData = outPipe.fileHandleForReading.readDataToEndOfFile()
+                proc.waitUntilExit()
+                let outStr = String(data: outData, encoding: .utf8) ?? ""
+                let ok = outStr.contains("\"execute_script\"") && outStr.contains("\"copiumware_status\"")
+                await MainActor.run {
+                    if ok {
+                        state.appendLog(.info, "Copiumware MCP self-test passed (4 tools ready)")
+                        completion("Ready · 4 tools")
+                    } else {
+                        completion("Failed")
+                    }
+                }
+            } catch {
+                await MainActor.run { completion("Error") }
+            }
+        }
     }
 
     func probeAllPorts(state: AppState, autoExecOnNew: Bool = false) {

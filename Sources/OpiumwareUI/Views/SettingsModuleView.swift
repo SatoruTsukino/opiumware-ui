@@ -7,6 +7,7 @@ struct SettingsModuleView: View {
     @State private var secondaryColor: Color = .indigo
     @State private var hexField: String = "#AF65AC"
     @State private var secondaryHexField: String = "#6366F1"
+    @State private var mcpTestStatus: String = ""
 
     var body: some View {
         ScrollView {
@@ -225,7 +226,54 @@ struct SettingsModuleView: View {
                         .textFieldStyle(.roundedBorder)
                         .font(.system(size: 11))
 
-                    SlidingToggle(icon: "point.3.connected.trianglepath.dotted", title: "MCP Server", subtitle: "Connect MCP clients to Opiumware", isOn: $state.mcpServerEnabled, accent: state.accentColor)
+                    SlidingToggle(icon: "point.3.connected.trianglepath.dotted", title: "MCP Server", subtitle: "Connect MCP clients to Copiumware", isOn: $state.mcpServerEnabled, accent: state.accentColor)
+
+                    VStack(alignment: .leading, spacing: 6) {
+                        HStack {
+                            Text("Copiumware MCP")
+                                .font(.system(size: 11, weight: .semibold))
+                            Spacer()
+                            if !mcpTestStatus.isEmpty {
+                                Text(mcpTestStatus)
+                                    .font(.system(size: 10, weight: .medium))
+                                    .foregroundStyle(mcpTestStatus.hasPrefix("Ready") ? .green : .orange)
+                            }
+                        }
+                        Text("\(OpiumwareBridge.copiumwareMCPCommand) --mcp")
+                            .font(.system(size: 9.5, design: .monospaced))
+                            .foregroundStyle(.secondary)
+                            .lineLimit(1)
+                            .truncationMode(.middle)
+                            .textSelection(.enabled)
+                        HStack(spacing: 6) {
+                            Button("Connect Agent") {
+                                OpiumwareBridge.shared.installAgentMCPConfig(state: state)
+                            }
+                            .buttonStyle(.borderedProminent)
+                            .tint(state.accentColor)
+                            .controlSize(.small)
+
+                            Button("Copy JSON") {
+                                NSPasteboard.general.clearContents()
+                                NSPasteboard.general.setString(OpiumwareBridge.copiumwareMCPConfigJSON, forType: .string)
+                                state.showBanner("Copied Copiumware MCP JSON")
+                            }
+                            .buttonStyle(.bordered)
+                            .controlSize(.small)
+
+                            Button("Test") {
+                                mcpTestStatus = "Testing…"
+                                OpiumwareBridge.shared.testCopiumwareMCP(state: state) { status in
+                                    mcpTestStatus = status
+                                }
+                            }
+                            .buttonStyle(.bordered)
+                            .controlSize(.small)
+                        }
+                    }
+                    .padding(8)
+                    .background(.white.opacity(0.04))
+                    .clipShape(RoundedRectangle(cornerRadius: 8))
                     SlidingToggle(icon: "doc.text.magnifyingglass", title: "Include Open File", isOn: $state.includeOpenFile, accent: state.accentColor)
                     SlidingToggle(icon: "folder.badge.gearshape", title: "Include Workspace", isOn: $state.includeWorkspace, accent: state.accentColor)
                     SlidingToggle(icon: "viewfinder", title: "Inspection tools", isOn: $state.inspectionTools, accent: state.accentColor)
