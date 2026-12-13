@@ -1,10 +1,12 @@
 import SwiftUI
+import UniformTypeIdentifiers
 
 struct EditorConsoleView: View {
     @Bindable var state: AppState
     @State private var dragStartSize: Double?
     @State private var dragStartedCollapsed: Bool = false
     @State private var hoveringHandle: Bool = false
+    @State private var draggingTab: EditorTab?
 
     var body: some View {
         if state.threeColumnSplit {
@@ -230,6 +232,11 @@ struct EditorConsoleView: View {
                             .clipShape(RoundedRectangle(cornerRadius: 8))
                             .contentShape(Rectangle())
                             .onTapGesture { state.activeTabID = tab.id }
+                            .onDrag {
+                                draggingTab = tab
+                                return NSItemProvider(object: tab.id.uuidString as NSString)
+                            }
+                            .onDrop(of: [.text], delegate: TabReorderDropDelegate(targetTab: tab, tabs: $state.tabs, draggingTab: $draggingTab, reduceMotion: state.reduceMotion))
                         }
                     }
                 }
@@ -517,5 +524,31 @@ struct ConsolePanelView: View {
         case .warning: return .orange
         case .info: return .blue
         }
+    }
+}
+
+private struct TabReorderDropDelegate: DropDelegate {
+    let targetTab: EditorTab
+    @Binding var tabs: [EditorTab]
+    @Binding var draggingTab: EditorTab?
+    let reduceMotion: Bool
+
+    func dropEntered(info: DropInfo) {
+        guard let dragging = draggingTab,
+              dragging.id != targetTab.id,
+              let from = tabs.firstIndex(where: { $0.id == dragging.id }),
+              let to = tabs.firstIndex(where: { $0.id == targetTab.id }) else { return }
+        withAnimation(reduceMotion ? nil : .spring(response: 0.24, dampingFraction: 0.84)) {
+            tabs.move(fromOffsets: IndexSet(integer: from), toOffset: to > from ? to + 1 : to)
+        }
+    }
+
+    func dropUpdated(info: DropInfo) -> DropProposal? {
+        DropProposal(operation: .move)
+    }
+
+    func performDrop(info: DropInfo) -> Bool {
+        draggingTab = nil
+        return true
     }
 }
