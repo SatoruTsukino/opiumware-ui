@@ -5,6 +5,7 @@ import zlib
 
 final class OpiumwareMCPTransport: @unchecked Sendable {
     private var process: Process?
+    private var hostProcess: Process?
     private var stdinPipe: Pipe?
     private var stdoutPipe: Pipe?
     private let queue = DispatchQueue(label: "com.satorutsukino.opiumware-ui.mcp")
@@ -18,6 +19,14 @@ final class OpiumwareMCPTransport: @unchecked Sendable {
 
     private static var binaryPath: String {
         "/Applications/Opiumware.app/Contents/MacOS/OpiumwareUIV3"
+    }
+
+    private static var noGUIShimPath: String? {
+        if let res = Bundle.main.resourceURL?.appendingPathComponent("libNoGUI.dylib").path,
+           FileManager.default.fileExists(atPath: res) {
+            return res
+        }
+        return nil
     }
 
     func callTool(name: String, arguments: [String: Any]) async throws -> [String: Any] {
@@ -62,6 +71,12 @@ final class OpiumwareMCPTransport: @unchecked Sendable {
 
     func stop() {
         resetMCP()
+        queue.sync {
+            if hostProcess?.isRunning == true {
+                hostProcess?.terminate()
+            }
+            hostProcess = nil
+        }
     }
 
     private func ensureStarted() async throws {
@@ -91,6 +106,33 @@ final class OpiumwareMCPTransport: @unchecked Sendable {
     private func performStart() async throws {
         guard FileManager.default.fileExists(atPath: Self.binaryPath) else {
             throw NSError(domain: "OpiumwareMCP", code: -404, userInfo: [NSLocalizedDescriptionKey: "Opiumware.app not found in /Applications (needed for Inspection)"])
+        }
+
+        let needsHost: Bool = queue.sync {
+            hostProcess == nil || !(hostProcess?.isRunning ?? false)
+        }
+        if needsHost {
+            let externalRunning = await MainActor.run {
+                NSWorkspace.shared.runningApplications.contains {
+                    $0.bundleIdentifier == "com.opiumware.ui"
+                }
+            }
+            if !externalRunning {
+                queue.sync {
+                    let host = Process()
+                    host.executableURL = URL(fileURLWithPath: Self.binaryPath)
+                    if let shimPath = Self.noGUIShimPath {
+                        var env = ProcessInfo.processInfo.environment
+                        env["DYLD_INSERT_LIBRARIES"] = shimPath
+                        host.environment = env
+                    }
+                    host.standardOutput = FileHandle.nullDevice
+                    host.standardError = FileHandle.nullDevice
+                    try? host.run()
+                    self.hostProcess = host
+                }
+                try? await Task.sleep(nanoseconds: 1_600_000_000)
+            }
         }
 
         queue.sync {
@@ -613,39 +655,6 @@ final class OpiumwareBridge {
             }
         }
         return map
-    }
-
-    private func runAutoexec(port: Int, state: AppState) async {
-        let autoexecDir = FileManager.default.homeDirectoryForCurrentUser.appendingPathComponent("Opiumware/autoexec")
-        guard let urls = try? FileManager.default.contentsOfDirectory(
-            at: autoexecDir,
-            includingPropertiesForKeys: nil,
-            options: [.skipsHiddenFiles]
-        ) else { return }
-
-        let scripts = urls
-            .filter { ["lua", "luau", "txt"].contains($0.pathExtension.lowercased()) }
-            .sorted { $0.lastPathComponent.localizedCaseInsensitiveCompare($1.lastPathComponent) == .orderedAscending }
-
-        guard !scripts.isEmpty else { return }
-        var ran = 0
-        for file in scripts {
-            guard let source = try? String(contentsOf: file, encoding: .utf8),
-                  !source.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else { continue }
-            do {
-                _ = try await mcp.callTool(name: "execute_script", arguments: [
-                    "source": source,
-                    "port": port
-                ])
-                ran += 1
-            } catch {
-                state.appendLog(.error, "Autoexec \(file.lastPathComponent) failed (:\(port)): \(error.localizedDescription)")
-            }
-        }
-        if ran > 0 {
-            state.appendLog(.info, "Autoexec: executed \(ran) script(s) on :\(port)")
-            state.showBanner("Autoexec ran \(ran) script(s) on :\(port)")
-        }
     }
 
     // MARK: - Script Library (ScriptBlox + Rscripts)
