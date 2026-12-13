@@ -1,9 +1,10 @@
 import AppKit
+import Darwin
 import Foundation
+import zlib
 
 final class OpiumwareMCPTransport: @unchecked Sendable {
     private var process: Process?
-    private var hostProcess: Process?
     private var stdinPipe: Pipe?
     private var stdoutPipe: Pipe?
     private let queue = DispatchQueue(label: "com.satorutsukino.opiumware-ui.mcp")
@@ -17,14 +18,6 @@ final class OpiumwareMCPTransport: @unchecked Sendable {
 
     private static var binaryPath: String {
         "/Applications/Opiumware.app/Contents/MacOS/OpiumwareUIV3"
-    }
-
-    private static var noGUIShimPath: String? {
-        if let res = Bundle.main.resourceURL?.appendingPathComponent("libNoGUI.dylib").path,
-           FileManager.default.fileExists(atPath: res) {
-            return res
-        }
-        return nil
     }
 
     func callTool(name: String, arguments: [String: Any]) async throws -> [String: Any] {
@@ -68,20 +61,7 @@ final class OpiumwareMCPTransport: @unchecked Sendable {
     }
 
     func stop() {
-        queue.sync {
-            initialized = false
-            startingTask = nil
-            if process?.isRunning == true {
-                process?.terminate()
-            }
-            if hostProcess?.isRunning == true {
-                hostProcess?.terminate()
-            }
-            process = nil
-            hostProcess = nil
-            stdinPipe = nil
-            stdoutPipe = nil
-        }
+        resetMCP()
     }
 
     private func ensureStarted() async throws {
@@ -110,34 +90,7 @@ final class OpiumwareMCPTransport: @unchecked Sendable {
 
     private func performStart() async throws {
         guard FileManager.default.fileExists(atPath: Self.binaryPath) else {
-            throw NSError(domain: "OpiumwareMCP", code: -404, userInfo: [NSLocalizedDescriptionKey: "Opiumware.app not found in /Applications"])
-        }
-
-        let needsHost: Bool = queue.sync {
-            hostProcess == nil || !(hostProcess?.isRunning ?? false)
-        }
-        if needsHost {
-            let externalRunning = await MainActor.run {
-                NSWorkspace.shared.runningApplications.contains {
-                    $0.bundleIdentifier == "com.opiumware.ui"
-                }
-            }
-            if !externalRunning {
-                queue.sync {
-                    let host = Process()
-                    host.executableURL = URL(fileURLWithPath: Self.binaryPath)
-                    if let shimPath = Self.noGUIShimPath {
-                        var env = ProcessInfo.processInfo.environment
-                        env["DYLD_INSERT_LIBRARIES"] = shimPath
-                        host.environment = env
-                    }
-                    host.standardOutput = FileHandle.nullDevice
-                    host.standardError = FileHandle.nullDevice
-                    try? host.run()
-                    self.hostProcess = host
-                }
-                try? await Task.sleep(nanoseconds: 1_800_000_000)
-            }
+            throw NSError(domain: "OpiumwareMCP", code: -404, userInfo: [NSLocalizedDescriptionKey: "Opiumware.app not found in /Applications (needed for Inspection)"])
         }
 
         queue.sync {
@@ -318,10 +271,6 @@ final class OpiumwareBridge {
     }
 
     func execute(source: String, state: AppState) {
-        if !mcp.supportedTools.isEmpty && !mcp.supportedTools.contains("execute_script") {
-            state.showBanner("execute_script not supported by installed Opiumware.app")
-            return
-        }
         let trimmed = source.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !trimmed.isEmpty else {
             state.showBanner("Nothing to execute")
@@ -331,59 +280,125 @@ final class OpiumwareBridge {
         let targetPorts: [Int]
         if state.executeOnAllConnected {
             let connected = state.clients.filter(\.isConnected).map(\.port)
-            targetPorts = connected.isEmpty ? [state.executorPort] : connected
+            targetPorts = connected.isEmpty ? Array(8390...8420) : connected
         } else {
             let selected = state.clients.filter { $0.isSelected && $0.isConnected }.map(\.port)
             targetPorts = selected.isEmpty ? [state.executorPort] : selected
         }
 
-        for portInt in targetPorts {
-            let payloadSource: String
-            if trimmed.utf8.count > 480_000 {
-                let fileName = ".copiumware_exec_\(portInt).lua"
-                let wsDir = FileManager.default.homeDirectoryForCurrentUser.appendingPathComponent("Opiumware/workspace", isDirectory: true)
-                try? FileManager.default.createDirectory(at: wsDir, withIntermediateDirectories: true)
-                let tmpFile = wsDir.appendingPathComponent(fileName)
-                do {
-                    try trimmed.write(to: tmpFile, atomically: true, encoding: .utf8)
-                    payloadSource = "local s = readfile(\"\(fileName)\"); pcall(delfile, \"\(fileName)\"); return assert(loadstring(s))()"
-                } catch {
-                    state.appendLog(.error, "Failed to stage large script (:\(portInt)): \(error.localizedDescription)")
-                    state.showBanner("Execute failed (:\(portInt)): \(error.localizedDescription)")
-                    continue
+        let payload = "OpiumwareScript " + trimmed
+        let executeAll = state.executeOnAllConnected
+        Task {
+            var executedPorts: [Int] = []
+            var lastError: String?
+
+            for portInt in targetPorts {
+                let res = await Task.detached(priority: .userInitiated) {
+                    Self.sendOpiumwarePayload(payload, port: portInt)
+                }.value
+                switch res {
+                case .success(let compressedBytes):
+                    executedPorts.append(portInt)
+                    state.appendLog(.info, "Executed on :\(portInt) (\(compressedBytes) bytes)")
+                    if !executeAll && state.clients.filter({ $0.isSelected && $0.isConnected }).isEmpty {
+                        break
+                    }
+                case .failure(let err):
+                    lastError = err.localizedDescription
+                    state.appendLog(.warning, "Port :\(portInt): \(err.localizedDescription)")
                 }
-            } else {
-                payloadSource = trimmed
             }
 
-            Task {
-                do {
-                    _ = try await mcp.callTool(name: "execute_script", arguments: [
-                        "source": payloadSource,
-                        "port": portInt
-                    ])
-                    state.appendLog(.info, "Executed script via Opiumware on :\(portInt)")
-                    state.showBanner("Executed on :\(portInt)")
-                } catch {
-                    // Retry once after resetting only --mcp (keep OpiumwareUIV3 host alive)
-                    NSLog("[Copiumware] execute_script error (:\(portInt)): \(error.localizedDescription)")
-                    mcp.resetMCP()
-                    try? await Task.sleep(nanoseconds: 400_000_000)
-                    do {
-                        _ = try await mcp.callTool(name: "execute_script", arguments: [
-                            "source": payloadSource,
-                            "port": portInt
-                        ])
-                        state.appendLog(.info, "Executed script via Opiumware on :\(portInt)")
-                        state.showBanner("Executed on :\(portInt)")
-                    } catch {
-                        NSLog("[Copiumware] execute_script retry failed (:\(portInt)): \(error.localizedDescription)")
-                        state.appendLog(.error, "Execute failed (:\(portInt)): \(error.localizedDescription)")
-                        state.showBanner("Execute failed (:\(portInt)): \(error.localizedDescription)")
-                    }
-                }
+            if !executedPorts.isEmpty {
+                let summary = executedPorts.map { ":\($0)" }.joined(separator: ", ")
+                state.showBanner("Executed on \(summary)")
+            } else {
+                let msg = lastError ?? "Failed to connect on all ports"
+                state.appendLog(.error, "Execute failed: \(msg)")
+                state.showBanner("Execute failed: \(msg)")
             }
         }
+    }
+
+    nonisolated private static func zlibDeflate(_ data: Data) -> Data? {
+        guard !data.isEmpty else { return Data([0x78, 0x9C, 0x03, 0x00, 0x00, 0x00, 0x00, 0x01]) }
+        var stream = z_stream()
+        guard deflateInit_(&stream, Z_DEFAULT_COMPRESSION, ZLIB_VERSION, Int32(MemoryLayout<z_stream>.size)) == Z_OK else {
+            return nil
+        }
+        defer { deflateEnd(&stream) }
+
+        var out = Data()
+        let chunkSize = 16_384
+        var buffer = [UInt8](repeating: 0, count: chunkSize)
+
+        let status: Int32 = data.withUnsafeBytes { rawPtr in
+            guard let base = rawPtr.bindMemory(to: Bytef.self).baseAddress else { return Z_DATA_ERROR }
+            stream.next_in = UnsafeMutablePointer(mutating: base)
+            stream.avail_in = uInt(data.count)
+            repeat {
+                let rc: Int32 = buffer.withUnsafeMutableBytes { outRaw in
+                    stream.next_out = outRaw.bindMemory(to: Bytef.self).baseAddress
+                    stream.avail_out = uInt(chunkSize)
+                    return deflate(&stream, Z_FINISH)
+                }
+                if rc == Z_STREAM_ERROR { return rc }
+                let have = chunkSize - Int(stream.avail_out)
+                if have > 0 { out.append(buffer, count: have) }
+            } while stream.avail_out == 0
+            return Z_STREAM_END
+        }
+        return status == Z_STREAM_END ? out : nil
+    }
+
+    nonisolated private static func sendOpiumwarePayload(_ code: String, port: Int) -> Result<Int, Error> {
+        let fd = Darwin.socket(AF_INET, SOCK_STREAM, 0)
+        guard fd >= 0 else {
+            return .failure(NSError(domain: "OpiumwareTCP", code: Int(errno), userInfo: [NSLocalizedDescriptionKey: String(cString: strerror(errno))]))
+        }
+        defer { Darwin.close(fd) }
+
+        var tv = timeval(tv_sec: 1, tv_usec: 500_000)
+        setsockopt(fd, SOL_SOCKET, SO_RCVTIMEO, &tv, socklen_t(MemoryLayout<timeval>.size))
+        setsockopt(fd, SOL_SOCKET, SO_SNDTIMEO, &tv, socklen_t(MemoryLayout<timeval>.size))
+
+        var addr = sockaddr_in()
+        addr.sin_len = UInt8(MemoryLayout<sockaddr_in>.size)
+        addr.sin_family = sa_family_t(AF_INET)
+        addr.sin_port = in_port_t(UInt16(port).bigEndian)
+        addr.sin_addr.s_addr = inet_addr("127.0.0.1")
+
+        let connRes = withUnsafePointer(to: &addr) {
+            $0.withMemoryRebound(to: sockaddr.self, capacity: 1) {
+                Darwin.connect(fd, $0, socklen_t(MemoryLayout<sockaddr_in>.size))
+            }
+        }
+        guard connRes == 0 else {
+            return .failure(NSError(domain: "OpiumwareTCP", code: Int(errno), userInfo: [NSLocalizedDescriptionKey: "Failed to connect on :\(port) (\(String(cString: strerror(errno))))"]))
+        }
+
+        if code == "NULL" {
+            return .success(0)
+        }
+
+        guard let compressed = zlibDeflate(Data(code.utf8)) else {
+            return .failure(NSError(domain: "OpiumwareTCP", code: -2, userInfo: [NSLocalizedDescriptionKey: "Zlib compression failed"]))
+        }
+
+        let sent = compressed.withUnsafeBytes { rawPtr -> Int in
+            guard let base = rawPtr.baseAddress else { return -1 }
+            var total = 0
+            while total < compressed.count {
+                let n = Darwin.send(fd, base.advanced(by: total), compressed.count - total, 0)
+                if n <= 0 { return -1 }
+                total += n
+            }
+            return total
+        }
+        guard sent == compressed.count else {
+            return .failure(NSError(domain: "OpiumwareTCP", code: Int(errno), userInfo: [NSLocalizedDescriptionKey: "Write failed on :\(port)"]))
+        }
+        return .success(compressed.count)
     }
 
     func executeClipboard(state: AppState) {
@@ -416,32 +431,18 @@ final class OpiumwareBridge {
                 Self.resolveAccountNames()
             }.value
 
-            var mcpPorts: [Int] = []
-            var game: String?
-            var placeID: String?
-            var inspState = "disconnected"
-            if let status = try? await mcp.callTool(name: "opiumware_status", arguments: [:]) {
-                let insp = status["Inspection"] as? [String: Any]
-                mcpPorts = (insp?["Ports"] as? [Int]) ?? []
-                game = insp?["Game"] as? String
-                placeID = insp?["PlaceId"] as? String
-                inspState = (insp?["State"] as? String) ?? "disconnected"
-            }
-            if !mcp.supportedTools.isEmpty && state.supportedMCPTools != mcp.supportedTools {
-                state.supportedMCPTools = mcp.supportedTools
-            }
-
-            var portPIDs: [(port: Int, pid: Int32?)] = []
-            var seenPorts = Set<Int>()
-            for entry in scanned.sorted(by: { $0.port < $1.port }) {
-                if seenPorts.insert(entry.port).inserted {
-                    portPIDs.append(entry)
+            var portPIDs: [(port: Int, pid: Int32?)] = scanned.sorted(by: { $0.port < $1.port })
+            var seenPorts = Set(portPIDs.map(\.port))
+            let tcpOpenPorts = await Task.detached(priority: .utility) {
+                (8390...8420).filter { port in
+                    if case .success = Self.sendOpiumwarePayload("NULL", port: port) { return true }
+                    return false
                 }
+            }.value
+            for p in tcpOpenPorts where seenPorts.insert(p).inserted {
+                portPIDs.append((p, nil))
             }
-            for (idx, p) in mcpPorts.enumerated() where seenPorts.insert(p).inserted {
-                let pid = idx < robloxApps.count ? robloxApps[idx].processIdentifier : nil
-                portPIDs.append((p, pid))
-            }
+            portPIDs.sort { $0.port < $1.port }
 
             var nextClients: [ExecutorClient] = []
             for (idx, item) in portPIDs.enumerated() {
@@ -466,9 +467,7 @@ final class OpiumwareBridge {
                 let disp = matchedSaved?.DisplayName
                 let avatar = matchedSaved?.AvatarURL
                 let label: String
-                if idx == 0, let game, !game.isEmpty {
-                    label = game
-                } else if let disp, !disp.isEmpty {
+                if let disp, !disp.isEmpty {
                     label = disp
                 } else if let acct, !acct.isEmpty {
                     label = "@\(acct)"
@@ -484,7 +483,7 @@ final class OpiumwareBridge {
                     displayName: disp,
                     avatarURL: avatar,
                     pid: pid,
-                    placeID: idx == 0 && placeID?.isEmpty == false ? placeID : existing?.placeID,
+                    placeID: existing?.placeID,
                     isConnected: true,
                     isSelected: existing?.isSelected ?? (idx == 0)
                 ))
@@ -525,10 +524,7 @@ final class OpiumwareBridge {
                 state.attachedClientName = "Not Attached"
             }
 
-            if inspState == "connected" {
-                state.inspectionConnected = true
-                state.inspectionStatusText = "Connected"
-            } else if activePortSet.isEmpty || !activePortSet.contains(state.inspectionPort) {
+            if activePortSet.isEmpty || !activePortSet.contains(state.inspectionPort) {
                 if state.inspectionConnected {
                     state.inspectionPollTask?.cancel()
                     state.inspectionPollTask = nil
@@ -540,8 +536,6 @@ final class OpiumwareBridge {
                 state.inspectionConnected = false
                 state.inspectionConnecting = false
                 state.inspectionStatusText = "Disconnected"
-            } else if !state.inspectionConnected && !state.inspectionConnecting {
-                state.inspectionStatusText = inspState.capitalized
             }
         }
     }
@@ -549,7 +543,7 @@ final class OpiumwareBridge {
     nonisolated private static func scanListeningExecutorPorts() -> [(port: Int, pid: Int32?)] {
         let proc = Process()
         proc.executableURL = URL(fileURLWithPath: "/usr/sbin/lsof")
-        proc.arguments = ["-iTCP:8390-8399", "-sTCP:LISTEN", "-P", "-n", "-F", "pn"]
+        proc.arguments = ["-iTCP:8390-8420", "-sTCP:LISTEN", "-P", "-n", "-F", "pn"]
         let pipe = Pipe()
         proc.standardOutput = pipe
         proc.standardError = FileHandle.nullDevice
@@ -565,7 +559,7 @@ final class OpiumwareBridge {
                 currentPID = pid
             } else if line.hasPrefix("n"), let colon = line.lastIndex(of: ":") {
                 let portStr = line[line.index(after: colon)...]
-                if let port = Int(portStr), (8390...8399).contains(port) {
+                if let port = Int(portStr), (8390...8420).contains(port) {
                     results.append((port, currentPID))
                 }
             }
