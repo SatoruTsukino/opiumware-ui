@@ -50,6 +50,18 @@ struct WindowFramePersistence: NSViewRepresentable {
     }
 }
 
+struct WindowDragArea: NSViewRepresentable {
+    final class DragNSView: NSView {
+        override var mouseDownCanMoveWindow: Bool { true }
+        override func mouseDown(with event: NSEvent) {
+            window?.performDrag(with: event)
+        }
+    }
+
+    func makeNSView(context: Context) -> NSView { DragNSView() }
+    func updateNSView(_ nsView: NSView, context: Context) {}
+}
+
 struct InlineTrafficLights: View {
     @State private var hovering = false
 

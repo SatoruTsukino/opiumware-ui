@@ -129,7 +129,7 @@ struct MenuBarQuickMenuView: View {
                 ForEach(state.quickScripts) { item in
                     HStack(spacing: 6) {
                         Button {
-                            OpiumwareBridge.shared.execute(source: item.source, state: state)
+                            OpiumwareBridge.shared.execute(source: state.resolvedQuickScriptSource(item), state: state)
                         } label: {
                             HStack {
                                 Text(item.name)

@@ -349,14 +349,16 @@ struct ContentView: View {
                 state.showBanner("Probed port :\(state.executorPort)")
             } label: {
                 FrostedPill {
-                    Image(systemName: "cube.transparent")
+                    Image(systemName: "antenna.radiowaves.left.and.right")
                         .font(.system(size: 13, weight: .semibold))
                         .frame(width: 34, height: 34)
                 }
             }
             .buttonStyle(.plain)
+            .help("Probe / Re-scan Roblox Ports")
         }
         .frame(height: 42)
+        .background(WindowDragArea())
     }
 
     private var commandPaletteOverlay: some View {

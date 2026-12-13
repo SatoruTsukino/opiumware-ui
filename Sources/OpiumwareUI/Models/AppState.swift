@@ -565,6 +565,19 @@ final class AppState {
         }
     }
 
+    func resolvedQuickScriptSource(_ item: QuickScriptItem) -> String {
+        if let openTab = tabs.first(where: { $0.path == item.path }) {
+            return openTab.content
+        }
+        if !item.path.isEmpty,
+           !item.path.hasPrefix("hub://"),
+           FileManager.default.fileExists(atPath: item.path),
+           let disk = try? String(contentsOfFile: item.path, encoding: .utf8) {
+            return disk
+        }
+        return item.source
+    }
+
     func reloadWorkspace() {
         let opiumRoot = FileManager.default.homeDirectoryForCurrentUser.appendingPathComponent("Opiumware")
         workspaceTree = Self.buildTree(at: opiumRoot, depth: 0)

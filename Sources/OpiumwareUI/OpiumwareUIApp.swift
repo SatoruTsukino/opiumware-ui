@@ -18,6 +18,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                     return nil
                 }
             }
+            if mods == .command, event.charactersIgnoringModifiers == "," {
+                self.state.activeModule = .settings
+                self.state.sidebarCollapsed = false
+                return nil
+            }
             return event
         }
     }
@@ -39,6 +44,13 @@ struct OpiumwareUIApp: App {
         .defaultSize(width: 1120, height: 700)
         .windowStyle(.hiddenTitleBar)
         .commands {
+            CommandGroup(replacing: .appSettings) {
+                Button("Settings…") {
+                    appDelegate.state.activeModule = .settings
+                    appDelegate.state.sidebarCollapsed = false
+                }
+                .keyboardShortcut(",", modifiers: .command)
+            }
             CommandGroup(replacing: .newItem) {
                 Button("New Script Tab") {
                     appDelegate.state.addNewTab()

@@ -14,6 +14,7 @@ struct SidebarContainerView: View {
     @State private var musicTab: String = "Spotify"
     @State private var chatDraft: String = ""
     @State private var sidebarDragStart: Double?
+    @State private var reloadRotation: Double = 0
 
     var visibleModules: [SidebarModule] {
         SidebarModule.allCases.filter { mod in
@@ -225,10 +226,24 @@ struct SidebarContainerView: View {
                 .help("Import Folder")
 
                 Button {
+                    let opiumRoot = FileManager.default.homeDirectoryForCurrentUser.appendingPathComponent("Opiumware")
+                    NSWorkspace.shared.open(opiumRoot)
+                } label: {
+                    Image(systemName: "arrow.up.forward.square")
+                        .font(.system(size: 11.5))
+                }
+                .buttonStyle(.plain)
+                .help("Open ~/Opiumware Folder")
+
+                Button {
+                    withAnimation(.easeInOut(duration: 0.45)) {
+                        reloadRotation += 360
+                    }
                     state.reloadWorkspace()
                 } label: {
                     Image(systemName: "arrow.clockwise")
                         .font(.system(size: 11))
+                        .rotationEffect(.degrees(reloadRotation))
                 }
                 .buttonStyle(.plain)
                 .help("Reload Workspace")
@@ -272,7 +287,7 @@ struct SidebarContainerView: View {
                                     .lineLimit(1)
                                 Spacer()
                                 Button {
-                                    OpiumwareBridge.shared.execute(source: item.source, state: state)
+                                    OpiumwareBridge.shared.execute(source: state.resolvedQuickScriptSource(item), state: state)
                                 } label: {
                                     Text("Run")
                                         .font(.system(size: 11.5, weight: .semibold))
