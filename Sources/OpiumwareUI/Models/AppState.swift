@@ -184,17 +184,17 @@ final class AppState {
     var sidebarSide: SidebarSide = .left { didSet { save("sidebarSide", sidebarSide.rawValue) } }
     var sidebarButtonsPosition: SidebarButtonsPosition = .top { didSet { save("sidebarButtonsPosition", sidebarButtonsPosition.rawValue) } }
     var sidebarCollapsed: Bool = false { didSet { save("sidebarCollapsed", sidebarCollapsed) } }
-    var activeModule: SidebarModule = .explorer
+    var activeModule: SidebarModule = .explorer { didSet { save("activeModule", activeModule.rawValue) } }
     var hiddenModules: Set<SidebarModule> = [] {
         didSet { save("hiddenModules", hiddenModules.map(\.rawValue)) }
     }
 
     // Theme & Appearance
-    var colorStyle: String = "Solid" { didSet { saveOpiumwarePref("opiumware.accentStyle", colorStyle.lowercased()) } }
+    var colorStyle: String = "Solid" { didSet { save("colorStyle", colorStyle); saveOpiumwarePref("opiumware.accentStyle", colorStyle.lowercased()) } }
     var accentHex: String = "#AF65AC" { didSet { save("accentHex", accentHex); saveOpiumwarePref("opiumware.accentColor", accentHex) } }
     var accentSecondaryHex: String = "#6366F1" { didSet { save("accentSecondaryHex", accentSecondaryHex); saveOpiumwarePref("opiumware.accentSecondaryColor", accentSecondaryHex) } }
-    var colorSchemePref: String = "System" { didSet { saveOpiumwarePref("opiumware.colorScheme", colorSchemePref.lowercased()) } }
-    var appearanceStyle: String = "Liquid Glass" { didSet { saveOpiumwarePref("opiumware.glassThemeEnabled", appearanceStyle == "Liquid Glass") } }
+    var colorSchemePref: String = "System" { didSet { save("colorSchemePref", colorSchemePref); saveOpiumwarePref("opiumware.colorScheme", colorSchemePref.lowercased()) } }
+    var appearanceStyle: String = "Liquid Glass" { didSet { save("appearanceStyle", appearanceStyle); saveOpiumwarePref("opiumware.glassThemeEnabled", appearanceStyle != "Classic") } }
     var glassTransparency: Double = 0.51 { didSet { save("glassTransparency", glassTransparency); saveOpiumwarePref("opiumware.glassTransparency", glassTransparency) } }
     var uiBackgroundPath: String = "" { didSet { save("uiBackgroundPath", uiBackgroundPath) } }
     var editorBackgroundPath: String = "" { didSet { saveOpiumwarePref("opiumware.editorBackgroundPath", editorBackgroundPath) } }
@@ -350,9 +350,15 @@ final class AppState {
     }
 
     init() {
+        loadOpiumwareSettings()
+
         let defaults = UserDefaults.standard
+        isLoadingSettings = true
         if defaults.object(forKey: "ow.threeColumnSplit") != nil {
             threeColumnSplit = defaults.bool(forKey: "ow.threeColumnSplit")
+        }
+        if defaults.object(forKey: "ow.sidebarWidth") != nil {
+            sidebarWidth = max(220, min(440, defaults.double(forKey: "ow.sidebarWidth")))
         }
         if defaults.object(forKey: "ow.consoleWidth") != nil {
             consoleWidth = max(220, min(520, defaults.double(forKey: "ow.consoleWidth")))
@@ -368,16 +374,30 @@ final class AppState {
         }
         sidebarCollapsed = defaults.bool(forKey: "ow.sidebarCollapsed")
         consoleCollapsed = defaults.bool(forKey: "ow.consoleCollapsed")
+        if let modRaw = defaults.string(forKey: "ow.activeModule"), let mod = SidebarModule(rawValue: modRaw) {
+            activeModule = mod
+        }
         if let hidden = defaults.array(forKey: "ow.hiddenModules") as? [String] {
             hiddenModules = Set(hidden.compactMap(SidebarModule.init(rawValue:)))
         }
         if let imported = defaults.array(forKey: "ow.importedFolders") as? [String] {
             importedFolderPaths = imported
         }
+        if let cs = defaults.string(forKey: "ow.colorStyle") { colorStyle = cs }
         if let hex = defaults.string(forKey: "ow.accentHex") { accentHex = hex }
+        if let hex2 = defaults.string(forKey: "ow.accentSecondaryHex") { accentSecondaryHex = hex2 }
+        if let scheme = defaults.string(forKey: "ow.colorSchemePref") { colorSchemePref = scheme }
+        if let appStyle = defaults.string(forKey: "ow.appearanceStyle") { appearanceStyle = appStyle }
         if defaults.object(forKey: "ow.glassTransparency") != nil {
             glassTransparency = defaults.double(forKey: "ow.glassTransparency")
         }
+        if defaults.object(forKey: "ow.editorFontSize") != nil {
+            editorFontSize = max(10, min(24, defaults.integer(forKey: "ow.editorFontSize")))
+        }
+        if defaults.object(forKey: "ow.smoothScrolling") != nil {
+            smoothScrolling = defaults.bool(forKey: "ow.smoothScrolling")
+        }
+        isLoadingSettings = false
         if let data = defaults.data(forKey: "ow.quickScripts"),
            let decoded = try? JSONDecoder().decode([QuickScriptItem].self, from: data) {
             quickScripts = decoded
@@ -388,7 +408,6 @@ final class AppState {
             ]
         }
 
-        loadOpiumwareSettings()
         reloadWorkspace()
         restoreInitialTabs()
         refreshDiagnostics()

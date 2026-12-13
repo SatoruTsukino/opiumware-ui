@@ -27,6 +27,16 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         }
     }
 
+    func applicationShouldHandleReopen(_ sender: NSApplication, hasVisibleWindows flag: Bool) -> Bool {
+        if !flag {
+            if let win = NSApp.windows.first(where: { $0.canBecomeMain }) ?? NSApp.windows.first {
+                win.makeKeyAndOrderFront(nil)
+                NSApp.activate(ignoringOtherApps: true)
+            }
+        }
+        return true
+    }
+
     func applicationWillTerminate(_ notification: Notification) {
         OpiumwareBridge.shared.stopMCP(state: state)
     }

@@ -68,7 +68,7 @@ struct InlineTrafficLights: View {
     var body: some View {
         HStack(spacing: 8) {
             circleButton(color: Color(hex: "#FF5F57") ?? .red, symbol: "xmark") {
-                NSApp.keyWindow?.performClose(nil)
+                NSApp.keyWindow?.orderOut(nil)
             }
             circleButton(color: Color(hex: "#FEBC2E") ?? .yellow, symbol: "minus") {
                 NSApp.keyWindow?.miniaturize(nil)

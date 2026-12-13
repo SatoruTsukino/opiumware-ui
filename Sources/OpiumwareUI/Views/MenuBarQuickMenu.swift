@@ -180,7 +180,8 @@ struct MenuBarQuickMenuView: View {
 
             Button("Show Main Window") {
                 NSApp.activate(ignoringOtherApps: true)
-                NSApp.windows.first(where: { $0.canBecomeKey })?.makeKeyAndOrderFront(nil)
+                let win = NSApp.windows.first(where: { $0.canBecomeMain }) ?? NSApp.windows.first(where: { $0.canBecomeKey })
+                win?.makeKeyAndOrderFront(nil)
             }
             .buttonStyle(.plain)
             .font(.system(size: 11))

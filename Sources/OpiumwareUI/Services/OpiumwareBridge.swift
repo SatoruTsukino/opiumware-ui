@@ -262,41 +262,38 @@ final class OpiumwareBridge {
         )
         let acctLabel = account.map { "@\($0.Username)" } ?? "current account"
         let cleanPlace = (placeID ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
+        let robloxBin = "/Applications/Roblox.app/Contents/MacOS/RobloxPlayer"
 
         Task {
+            guard FileManager.default.fileExists(atPath: robloxBin) else {
+                state.showBanner("Roblox.app not found in /Applications")
+                return
+            }
             let proc = Process()
-            proc.executableURL = URL(fileURLWithPath: "/usr/bin/open")
+            proc.executableURL = URL(fileURLWithPath: robloxBin)
             if !cleanPlace.isEmpty, cleanPlace.allSatisfy(\.isNumber) {
-                proc.arguments = ["-n", "-a", "/Applications/Roblox.app", "roblox://placeId=\(cleanPlace)"]
-            } else {
-                proc.arguments = ["-n", "/Applications/Roblox.app"]
+                proc.arguments = ["roblox://placeId=\(cleanPlace)"]
             }
             proc.standardOutput = FileHandle.nullDevice
             proc.standardError = FileHandle.nullDevice
             do {
                 try proc.run()
-                proc.waitUntilExit()
-                state.showBanner("Launching new instance (\(acctLabel))...")
-                state.appendLog(.info, "Launching new Roblox instance for \(acctLabel)")
+                let newPID = proc.processIdentifier
+                if let account {
+                    launchedAccountByPID[newPID] = account
+                }
+                state.showBanner("Launched RobloxPlayer (\(newPID)) for \(acctLabel)")
+                state.appendLog(.info, "Launched RobloxPlayer PID \(newPID) for \(acctLabel)")
             } catch {
                 state.showBanner("Launch failed: \(error.localizedDescription)")
                 return
             }
 
-            // Wait up to 4s for the new RobloxPlayer PID so we bind it to the selected account
+            // Re-probe ports as the new RobloxPlayer instance binds its executor port
             for _ in 0..<8 {
-                try? await Task.sleep(nanoseconds: 500_000_000)
-                let current = NSWorkspace.shared.runningApplications
-                    .filter { ($0.localizedName ?? "").localizedCaseInsensitiveContains("Roblox") }
-                if let newApp = current.first(where: { !existingPIDs.contains($0.processIdentifier) }) {
-                    if let account {
-                        launchedAccountByPID[newApp.processIdentifier] = account
-                    }
-                    state.appendLog(.info, "Bound new instance PID \(newApp.processIdentifier) to \(acctLabel)")
-                    break
-                }
+                try? await Task.sleep(nanoseconds: 750_000_000)
+                probeAllPorts(state: state)
             }
-            probeAllPorts(state: state)
         }
     }
 
