@@ -95,7 +95,10 @@ struct SidebarContainerView: View {
     }
 
     private var collapsedRail: some View {
-        ZStack(alignment: state.sidebarButtonsPosition == .top ? .top : .bottom) {
+        VStack(spacing: 6) {
+            if state.sidebarButtonsPosition == .top {
+                collapseButton
+            }
             GeometryReader { geo in
                 ScrollView(.vertical, showsIndicators: false) {
                     VStack(spacing: 6) {
@@ -107,11 +110,24 @@ struct SidebarContainerView: View {
                     }
                     .frame(width: geo.size.width)
                     .frame(minHeight: geo.size.height)
+                    .padding(.vertical, 4)
                 }
             }
-            .padding(.vertical, 34)
-
-            collapseButton
+            .mask(
+                LinearGradient(
+                    stops: [
+                        .init(color: .clear, location: 0),
+                        .init(color: .black, location: 0.06),
+                        .init(color: .black, location: 0.94),
+                        .init(color: .clear, location: 1)
+                    ],
+                    startPoint: .top,
+                    endPoint: .bottom
+                )
+            )
+            if state.sidebarButtonsPosition == .bottom {
+                collapseButton
+            }
         }
         .padding(6)
     }
@@ -144,7 +160,11 @@ struct SidebarContainerView: View {
     }
 
     private var horizontalIconStrip: some View {
-        ZStack(alignment: state.sidebarSide == .right ? .leading : .trailing) {
+        HStack(spacing: 4) {
+            if state.sidebarSide == .right {
+                collapseButton
+            }
+
             GeometryReader { geo in
                 ScrollView(.horizontal, showsIndicators: false) {
                     HStack(spacing: 4) {
@@ -154,13 +174,27 @@ struct SidebarContainerView: View {
                         }
                         Spacer(minLength: 0)
                     }
+                    .padding(.horizontal, 6)
                     .frame(minWidth: geo.size.width, minHeight: geo.size.height)
                 }
             }
-            .padding(.horizontal, 31)
             .frame(height: 28)
+            .mask(
+                LinearGradient(
+                    stops: [
+                        .init(color: .clear, location: 0),
+                        .init(color: .black, location: 0.06),
+                        .init(color: .black, location: 0.94),
+                        .init(color: .clear, location: 1)
+                    ],
+                    startPoint: .leading,
+                    endPoint: .trailing
+                )
+            )
 
-            collapseButton
+            if state.sidebarSide == .left {
+                collapseButton
+            }
         }
         .padding(4)
         .background(.white.opacity(0.05))
